@@ -241,6 +241,7 @@ export function createRequestHandler({
     essays: path.join(dataDir, 'essays.json'),
     progress: path.join(dataDir, 'progress.json'),
     mistakes: path.join(dataDir, 'mistakes.json'),
+    courses: path.join(dataDir, 'courses.json'),
   };
 
   return async (req, res) => {
@@ -251,16 +252,17 @@ export function createRequestHandler({
 
       // --- API Routes ---
       if (pathname === '/api/bootstrap' && method === 'GET') {
-        const [progress, questions, mistakes, speedMath, essays, notesList] =
+        const [progress, questions, mistakes, speedMath, essays, courses, notesList] =
           await Promise.all([
             readJson(paths.progress, {
-              examName: '国家公务员考试',
-              examDate: '2027-11-28',
-              dailyTargetQuestions: 30,
+              examName: '云南省公务员考试（省考）',
+              examDate: '2027-03-20',
+              dailyTargetQuestions: 20,
               streakDays: 0,
               lastCheckInDate: null,
               checkInDates: [],
               totalStudyMinutes: 0,
+              completedLessons: [],
               sessions: [],
               tasks: [],
             }),
@@ -273,6 +275,7 @@ export function createRequestHandler({
               materials: [],
               drafts: [],
             }),
+            readJson(paths.courses, []),
             listNotes(notesDir),
           ]);
         return sendJson(res, 200, {
@@ -281,6 +284,7 @@ export function createRequestHandler({
           mistakes,
           speedMath,
           essays,
+          courses,
           notesList,
         });
       }

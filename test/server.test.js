@@ -110,6 +110,21 @@ test('data files integrity check', async () => {
   assert.ok(typeof progress.examName === 'string');
   assert.ok(Array.isArray(progress.tasks));
 
+  const courses = JSON.parse(
+    await fs.readFile(path.join(ROOT_DIR, 'data/courses.json'), 'utf-8')
+  );
+  assert.ok(Array.isArray(courses) && courses.length >= 3);
+  for (const lesson of courses) {
+    assert.ok(lesson.id && lesson.title);
+    assert.ok(Array.isArray(lesson.sections) && lesson.sections.length > 0);
+    assert.ok(Array.isArray(lesson.practice) && lesson.practice.length > 0);
+    for (const q of lesson.practice) {
+      assert.ok(Array.isArray(q.options) && q.options.length === 4);
+      assert.ok(Number.isInteger(q.answer) && q.answer >= 0 && q.answer <= 3);
+      assert.ok(typeof q.analysis === 'string' && q.analysis.trim().length > 0);
+    }
+  }
+
   const srv = createAppServer();
   assert.ok(srv instanceof http.Server);
 });
@@ -141,7 +156,8 @@ test('API integration tests in isolated temp workspace', async (t) => {
   assert.equal(bootRes.status, 200);
   const boot = bootRes.json();
   assert.ok(boot.questions.length >= 25);
-  assert.ok(boot.notesList.length >= 4);
+  assert.ok(Array.isArray(boot.courses) && boot.courses.length >= 3);
+  assert.ok(boot.notesList.length >= 6);
 
   // 2. POST /api/practice/submit records session and populates mistakes
   const submitRes = await request(handler, {
@@ -392,6 +408,7 @@ test('buildPages generates static GitHub Pages output with relative paths', asyn
     '.nojekyll',
     'data/questions.json',
     'data/progress.json',
+    'data/courses.json',
     'notes/index.json',
   ];
   for (const rel of expectedFiles) {
@@ -407,5 +424,6 @@ test('buildPages generates static GitHub Pages output with relative paths', asyn
   const notesIndex = JSON.parse(
     await fs.readFile(path.join(tmpOut, 'notes/index.json'), 'utf-8')
   );
-  assert.ok(Array.isArray(notesIndex) && notesIndex.length >= 5);
+  assert.ok(Array.isArray(notesIndex) && notesIndex.length >= 6);
+  assert.ok(notesIndex.some((n) => n.filename === '06-iPad与GoodNotes保姆级使用手册.md'));
 });

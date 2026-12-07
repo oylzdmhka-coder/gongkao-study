@@ -1073,3 +1073,103 @@ textarea:focus {
     grid-template-columns: 1fr;
   }
 }
+
+/* Courses & GoodNotes Printable Handout */
+.course-card-section {
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-subtle);
+}
+
+.course-card-section h3 {
+  margin: 0 0 10px;
+  font-size: 16px;
+  color: var(--accent);
+}
+
+.course-points {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 14.5px;
+  line-height: 1.7;
+}
+
+.course-tip-box {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 13.5px;
+  font-weight: 500;
+}
+
+.course-practice-item {
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  break-inside: avoid;
+}
+
+.print-only {
+  display: none;
+}
+
+.scratchpad-box {
+  height: 105px;
+  margin-top: 12px;
+  border: 1px dashed #BDB7AA;
+  border-radius: 6px;
+  background-image: radial-gradient(#D5CFC4 1px, transparent 1px);
+  background-size: 16px 16px;
+  padding: 6px 10px;
+  font-size: 11px;
+  color: #8E887B;
+}
+
+.print-answer-sheet {
+  page-break-before: always;
+}
+
+@media print {
+  body {
+    background: #FFFFFF;
+    color: #111111;
+    font-size: 13.5px;
+  }
+  .sidebar,
+  .topbar,
+  .no-print,
+  .course-list-panel,
+  .toast-container,
+  .modal-backdrop {
+    display: none !important;
+  }
+  .app-shell,
+  .main-area,
+  .split-pane {
+    display: block !important;
+  }
+  .view-container {
+    padding: 0 !important;
+    max-width: none !important;
+  }
+  .course-reader-card {
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+  }
+  .course-card-section,
+  .course-practice-item {
+    background: #FFFFFF !important;
+    border-color: #D9D4C8 !important;
+  }
+  .print-only {
+    display: block !important;
+  }
+}

@@ -15,6 +15,7 @@ const MODULES = ['常识判断', '言语理解', '数量关系', '判断推理',
 const LETTERS = ['A', 'B', 'C', 'D'];
 const VIEW_TITLES = {
   dashboard: '备考总览',
+  courses: '系统微课',
   practice: '行测刷题',
   speedmath: '速算训练',
   mistakes: '错题本',
@@ -38,7 +39,13 @@ const state = {
   mistakes: [],
   speedMath: { fractions: [], formulas: [] },
   essays: { normativeTerms: [], templates: [], materials: [], drafts: [] },
+  courses: [],
   notesList: [],
+
+  courseView: {
+    selectedId: null,
+    answers: {},
+  },
 
   practice: {
     module: '全部',
@@ -712,19 +719,22 @@ function renderDashboard(container) {
 
       <div class="grid-3">
         <div class="card">
+          <h3 class="card-title">10 分钟系统微课</h3>
+          <p style="color:var(--ink-secondary);font-size:13.5px;">基于《花生资料分析笔记》与云南真题精编，支持一键导出 GoodNotes 手写讲义 PDF。</p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="btn btn-primary" data-jump-view="courses">进入系统微课</button>
+            <button class="btn btn-outline" id="open-ipad-manual-btn">iPad 使用手册</button>
+          </div>
+        </div>
+        <div class="card">
           <h3 class="card-title">每日行测专项刷题</h3>
           <p style="color:var(--ink-secondary);font-size:13.5px;">支持逐题即时解析与限时模考，错题自动沉淀至错题本。</p>
-          <button class="btn btn-primary" data-jump-view="practice">立即开始刷题</button>
+          <button class="btn btn-outline" data-jump-view="practice">立即开始刷题</button>
         </div>
         <div class="card">
           <h3 class="card-title">资料分析百化分速测</h3>
           <p style="color:var(--ink-secondary);font-size:13.5px;">10 题随机百化分与增长量/基期估算快练，提升考场直觉。</p>
           <button class="btn btn-outline" data-jump-view="speedmath">进入速算训练</button>
-        </div>
-        <div class="card">
-          <h3 class="card-title">申论规范词与练笔</h3>
-          <p style="color:var(--ink-secondary);font-size:13.5px;">口语转政务规范表达、公文模板速查与字数统计练笔。</p>
-          <button class="btn btn-outline" data-jump-view="essays">打开申论工作台</button>
         </div>
       </div>
     </div>
@@ -792,6 +802,223 @@ function renderDashboard(container) {
   container.querySelectorAll('[data-jump-view]').forEach((btn) => {
     btn.addEventListener('click', () => switchView(btn.dataset.jumpView));
   });
+
+  const ipadBtn = document.getElementById('open-ipad-manual-btn');
+  if (ipadBtn) {
+    ipadBtn.addEventListener('click', () => {
+      state.notesView.selectedFilename = '06-iPad与GoodNotes保姆级使用手册.md';
+      state.notesView.content = '';
+      switchView('notes');
+      loadNoteContent('06-iPad与GoodNotes保姆级使用手册.md');
+    });
+  }
+}
+
+/* ==================== View 2: Courses (系统微课) ==================== */
+function renderCourses(container) {
+  const courses = state.courses || [];
+  if (courses.length === 0) {
+    container.innerHTML = `<div class="card empty-state">暂无微课内容。</div>`;
+    return;
+  }
+
+  const cv = state.courseView;
+  if (!cv.selectedId || !courses.some((c) => c.id === cv.selectedId)) {
+    cv.selectedId = courses[0].id;
+  }
+  const current = courses.find((c) => c.id === cv.selectedId);
+  const completedSet = new Set(state.progress?.completedLessons || []);
+  const isCompleted = completedSet.has(current.id);
+  const doneCount = courses.filter((c) => completedSet.has(c.id)).length;
+  const pct = Math.round((doneCount / courses.length) * 100);
+
+  const listHtml = courses
+    .map((c) => {
+      const done = completedSet.has(c.id);
+      return `
+        <button class="list-item-btn ${c.id === current.id ? 'active' : ''}" data-select-course="${escapeHtml(c.id)}">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;width:100%;">
+            <span class="badge badge-accent">${escapeHtml(c.module)}</span>
+            <span style="font-size:12px;color:${done ? 'var(--sage)' : 'var(--ink-muted)'};font-weight:600;">
+              ${done ? '✓ 已学完' : `${c.durationMin} 分钟`}
+            </span>
+          </div>
+          <span class="list-item-title">${escapeHtml(c.title)}</span>
+        </button>`;
+    })
+    .join('');
+
+  const sectionsHtml = (current.sections || [])
+    .map(
+      (sec) => `
+      <div class="course-card-section">
+        <h3>${escapeHtml(sec.heading)}</h3>
+        <ul class="course-points">
+          ${(sec.points || []).map((pt) => `<li>${escapeHtml(pt)}</li>`).join('')}
+        </ul>
+        ${sec.tip ? `<div class="course-tip-box">考场口诀：${escapeHtml(sec.tip)}</div>` : ''}
+      </div>`
+    )
+    .join('');
+
+  const practiceHtml = (current.practice || [])
+    .map((q, qIdx) => {
+      const selected = cv.answers[q.id];
+      const answered = selected !== undefined;
+      return `
+        <div class="course-practice-item">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+            <span class="badge badge-accent">随堂练习 ${qIdx + 1} · ${escapeHtml(q.tag)}</span>
+            ${
+              answered
+                ? `<span class="badge ${selected === q.answer ? 'badge-sage' : 'badge-vermilion'}">${
+                    selected === q.answer ? '回答正确' : `参考答案：${LETTERS[q.answer]}`
+                  }</span>`
+                : ''
+            }
+          </div>
+          <div style="font-size:14.5px;line-height:1.7;margin-bottom:12px;white-space:pre-wrap;">${escapeHtml(q.stem)}</div>
+          <div class="grid-2">
+            ${q.options
+              .map((opt, idx) => {
+                let cls = 'option-btn';
+                if (answered) {
+                  if (idx === q.answer) cls += ' correct';
+                  else if (selected === idx) cls += ' wrong';
+                }
+                return `<button class="${cls}" data-course-q="${escapeHtml(q.id)}" data-course-opt="${idx}">
+                  <span class="option-letter">${LETTERS[idx]}</span>
+                  <span>${escapeHtml(opt)}</span>
+                </button>`;
+              })
+              .join('')}
+          </div>
+          <div class="print-only scratchpad-box">草稿演算区（GoodNotes 手写区）</div>
+          ${
+            answered
+              ? `<div class="analysis-box no-print" style="margin-top:12px;">
+                  <strong>解析：</strong>${escapeHtml(q.analysis)}
+                </div>`
+              : ''
+          }
+        </div>`;
+    })
+    .join('');
+
+  const printAnswerSheetHtml = `
+    <div class="print-only print-answer-sheet">
+      <h2>本课随堂真题答案与解析（${escapeHtml(current.title)}）</h2>
+      <div class="stack-md">
+        ${(current.practice || [])
+          .map(
+            (q, idx) => `
+          <div style="padding:10px 0;border-bottom:1px solid #DDD6C8;">
+            <div><strong>第 ${idx + 1} 题（${escapeHtml(q.tag)}）</strong>：正确答案 <strong>${LETTERS[q.answer]}</strong></div>
+            <div style="margin-top:4px;font-size:13px;color:#333;">${escapeHtml(q.analysis)}</div>
+          </div>`
+          )
+          .join('')}
+      </div>
+    </div>
+  `;
+
+  container.innerHTML = `
+    <div class="split-pane">
+      <div class="card stack-md course-list-panel">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <strong>微课目录</strong>
+          <span class="badge">${doneCount} / ${courses.length} 已学完</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill sage" style="width:${pct}%"></div>
+        </div>
+        <div class="stack-md">${listHtml}</div>
+        <div style="padding-top:10px;border-top:1px solid var(--border);font-size:12.5px;color:var(--ink-secondary);">
+          不会在 iPad 上导出手写讲义？
+          <button class="btn btn-outline btn-sm" id="course-ipad-guide-btn" style="width:100%;margin-top:6px;">查看 iPad 保姆级手册</button>
+        </div>
+      </div>
+
+      <div class="card course-reader-card stack-lg">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;">
+          <div>
+            <div style="display:flex;gap:6px;align-items:center;margin-bottom:6px;flex-wrap:wrap;">
+              <span class="badge badge-accent">${escapeHtml(current.module)}</span>
+              <span class="badge">${escapeHtml(current.source)}</span>
+              <span class="badge">${current.durationMin} 分钟</span>
+            </div>
+            <h2 style="margin:0;font-size:20px;">${escapeHtml(current.title)}</h2>
+            <p style="margin:6px 0 0;font-size:13.5px;color:var(--ink-secondary);">${escapeHtml(current.summary)}</p>
+          </div>
+          <div class="no-print" style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="btn btn-outline btn-sm" id="export-course-pdf-btn">导出 GoodNotes PDF</button>
+            <button class="btn btn-sm ${isCompleted ? 'btn-sage' : 'btn-primary'}" id="toggle-course-done-btn">
+              ${isCompleted ? '✓ 本课已学完' : '标记本课已学完'}
+            </button>
+          </div>
+        </div>
+
+        <div class="stack-md">${sectionsHtml}</div>
+
+        <div class="stack-md">
+          <h3 style="margin:0;font-size:16px;">本课随堂真题（点击作答 · 打印版自动附带草稿区与末页解析）</h3>
+          ${practiceHtml}
+        </div>
+
+        ${printAnswerSheetHtml}
+      </div>
+    </div>
+  `;
+
+  container.querySelectorAll('[data-select-course]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      cv.selectedId = btn.dataset.selectCourse;
+      renderCurrentView();
+    });
+  });
+
+  container.querySelectorAll('[data-course-q]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const qid = btn.dataset.courseQ;
+      const opt = Number(btn.dataset.courseOpt);
+      cv.answers[qid] = opt;
+      renderCurrentView();
+    });
+  });
+
+  const pdfBtn = document.getElementById('export-course-pdf-btn');
+  if (pdfBtn) {
+    pdfBtn.addEventListener('click', () => {
+      showToast('iPad 提示：弹出预览后，双指在预览图向外捏开放大即可存入 GoodNotes');
+      setTimeout(() => window.print(), 120);
+    });
+  }
+
+  const doneBtn = document.getElementById('toggle-course-done-btn');
+  if (doneBtn) {
+    doneBtn.addEventListener('click', async () => {
+      const set = new Set(state.progress?.completedLessons || []);
+      if (set.has(current.id)) set.delete(current.id);
+      else set.add(current.id);
+      const res = await api('/api/progress', {
+        method: 'PUT',
+        body: JSON.stringify({ completedLessons: [...set], checkInToday: true }),
+      });
+      state.progress = res.progress;
+      showToast(set.has(current.id) ? '已标记学完并同步打卡！' : '已取消完成标记');
+      renderCurrentView();
+    });
+  }
+
+  const guideBtn = document.getElementById('course-ipad-guide-btn');
+  if (guideBtn) {
+    guideBtn.addEventListener('click', () => {
+      state.notesView.selectedFilename = '06-iPad与GoodNotes保姆级使用手册.md';
+      state.notesView.content = '';
+      switchView('notes');
+      loadNoteContent('06-iPad与GoodNotes保姆级使用手册.md');
+    });
+  }
 }
 
 /* ==================== View 2: Practice ==================== */
@@ -2274,6 +2501,9 @@ function renderCurrentView() {
     case 'dashboard':
       renderDashboard(container);
       break;
+    case 'courses':
+      renderCourses(container);
+      break;
     case 'practice':
       renderPractice(container);
       break;
@@ -2595,16 +2825,17 @@ async function bootstrap() {
 
     if (!data) {
       state.runtimeMode = 'static';
-      const [progress, questions, mistakes, speedMath, essays, notesList] =
+      const [progress, questions, mistakes, speedMath, essays, courses, notesList] =
         await Promise.all([
           fetchStaticJson('./data/progress.json'),
           fetchStaticJson('./data/questions.json'),
           fetchStaticJson('./data/mistakes.json'),
           fetchStaticJson('./data/speed_math.json'),
           fetchStaticJson('./data/essays.json'),
+          fetchStaticJson('./data/courses.json').catch(() => []),
           fetchStaticJson('./notes/index.json'),
         ]);
-      data = { progress, questions, mistakes, speedMath, essays, notesList };
+      data = { progress, questions, mistakes, speedMath, essays, courses, notesList };
     }
 
     state.baseData = data;
@@ -2613,6 +2844,7 @@ async function bootstrap() {
       materials: new Set(((data.essays && data.essays.materials) || []).map((m) => m.id)),
     };
     state.speedMath = data.speedMath;
+    state.courses = data.courses || [];
 
     const localSaved = state.runtimeMode === 'static' ? loadLocalUserState() : null;
     if (localSaved) {
