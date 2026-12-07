@@ -17,8 +17,25 @@ export async function buildPages({
   await fs.rm(outDir, { recursive: true, force: true });
   await fs.mkdir(outDir, { recursive: true });
 
-  // 1. Copy public/ files
+  // 1. Copy public/ files and stamp cache-busting build version
   await fs.cp(publicDir, outDir, { recursive: true });
+  const buildVersion = Date.now().toString(36);
+  const indexPath = path.join(outDir, 'index.html');
+  const rawIndex = await fs.readFile(indexPath, 'utf-8');
+  await fs.writeFile(
+    indexPath,
+    rawIndex
+      .replace('./styles.css', `./styles.css?v=${buildVersion}`)
+      .replace('./app.js', `./app.js?v=${buildVersion}`),
+    'utf-8'
+  );
+  const swPath = path.join(outDir, 'sw.js');
+  const rawSw = await fs.readFile(swPath, 'utf-8');
+  await fs.writeFile(
+    swPath,
+    rawSw.replace("'gongkao-study-v4'", `'gongkao-study-${buildVersion}'`),
+    'utf-8'
+  );
 
   // 2. Copy data/*.json
   const outDataDir = path.join(outDir, 'data');

@@ -10,7 +10,7 @@
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="apple-touch-icon" href="./icon.svg" />
-  <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="./styles.css?v=mxd59jlv" />
 </head>
 <body>
   <div class="app-shell">
@@ -301,7 +301,8 @@
 
         <div style="border-top:1px solid var(--border);padding-top:14px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
           <span style="font-size:13px;color:var(--ink-secondary);">本地文件备份（不连网也能导出/恢复全部进度）：</span>
-          <div style="display:flex;gap:8px;">
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-outline btn-sm" id="clear-cache-reload-btn">清理缓存并刷新最新版</button>
             <button type="button" class="btn btn-outline btn-sm" id="export-backup-btn">导出学习数据 JSON</button>
             <label class="btn btn-outline btn-sm" style="margin:0;cursor:pointer;">
               导入学习数据 JSON
@@ -315,6 +316,6 @@
 
   <div class="toast-container" id="toast-container"></div>
 
-  <script type="module" src="./app.js"></script>
+  <script type="module" src="./app.js?v=mxd59jlv"></script>
 </body>
 </html>

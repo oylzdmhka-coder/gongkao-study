@@ -1,10 +1,21 @@
-const CACHE_NAME = 'gongkao-study-v2';
+const CACHE_NAME = 'gongkao-study-v4';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) =>
-      cache.addAll(['./', './index.html', './styles.css', './app.js', './sync.js', './manifest.webmanifest', './icon.svg']).catch(() => {})
+      cache
+        .addAll([
+          './',
+          './index.html',
+          './styles.css',
+          './app.js',
+          './sync.js',
+          './manifest.webmanifest',
+          './icon.svg',
+          './data/courses.json',
+        ])
+        .catch(() => {})
     )
   );
 });
@@ -30,9 +41,9 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
   if (url.pathname.startsWith('/api/')) return;
 
-  // Network-first with cache fallback so updates arrive immediately when online
+  // Network-first with no-cache so Safari always fetches the latest release when online
   event.respondWith(
-    fetch(req)
+    fetch(req, { cache: 'no-cache' })
       .then((res) => {
         if (res && res.ok) {
           const clone = res.clone();

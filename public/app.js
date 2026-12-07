@@ -2665,28 +2665,32 @@ function renderNotes(container) {
 
 function renderCurrentView() {
   const container = document.getElementById('view-container');
-  switch (state.activeView) {
-    case 'dashboard':
-      renderDashboard(container);
-      break;
-    case 'courses':
-      renderCourses(container);
-      break;
-    case 'practice':
-      renderPractice(container);
-      break;
-    case 'speedmath':
-      renderSpeedMath(container);
-      break;
-    case 'mistakes':
-      renderMistakes(container);
-      break;
-    case 'essays':
-      renderEssays(container);
-      break;
-    case 'notes':
-      renderNotes(container);
-      break;
+  try {
+    switch (state.activeView) {
+      case 'dashboard':
+        renderDashboard(container);
+        break;
+      case 'courses':
+        renderCourses(container);
+        break;
+      case 'practice':
+        renderPractice(container);
+        break;
+      case 'speedmath':
+        renderSpeedMath(container);
+        break;
+      case 'mistakes':
+        renderMistakes(container);
+        break;
+      case 'essays':
+        renderEssays(container);
+        break;
+      case 'notes':
+        renderNotes(container);
+        break;
+    }
+  } catch (err) {
+    container.innerHTML = `<div class="card empty-state">页面渲染异常：${escapeHtml(err.message)}</div>`;
   }
 }
 
@@ -2937,6 +2941,22 @@ function initSyncModal() {
     showToast('学习数据已导出');
   });
 
+  document.getElementById('clear-cache-reload-btn')?.addEventListener('click', async () => {
+    try {
+      if ('caches' in window) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((k) => caches.delete(k)));
+      }
+      if ('serviceWorker' in navigator) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map((r) => r.unregister()));
+      }
+    } catch {
+      // ignore
+    }
+    location.reload();
+  });
+
   document.getElementById('import-backup-input').addEventListener('change', async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -2957,7 +2977,7 @@ function initSyncModal() {
 }
 
 async function fetchStaticJson(path) {
-  const res = await fetch(path);
+  const res = await fetch(path, { cache: 'no-cache' });
   if (!res.ok) throw new Error(`无法加载 ${path}`);
   return res.json();
 }
@@ -3002,7 +3022,18 @@ async function bootstrap() {
     'serviceWorker' in navigator &&
     (location.protocol === 'http:' || location.protocol === 'https:')
   ) {
-    navigator.serviceWorker.register('./sw.js').catch(() => {});
+    const hadController = Boolean(navigator.serviceWorker.controller);
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (hadController && !reloaded) {
+        reloaded = true;
+        location.reload();
+      }
+    });
+    navigator.serviceWorker
+      .register('./sw.js')
+      .then((reg) => reg.update().catch(() => {}))
+      .catch(() => {});
   }
 
   document.querySelectorAll('#sidebar-nav .nav-item').forEach((btn) => {
