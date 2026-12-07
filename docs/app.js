@@ -15,6 +15,7 @@ const MODULES = ['常识判断', '言语理解', '数量关系', '判断推理',
 const LETTERS = ['A', 'B', 'C', 'D'];
 const VIEW_TITLES = {
   dashboard: '备考总览',
+  casual: '随手刷',
   courses: '系统微课',
   practice: '行测刷题',
   speedmath: '速算训练',
@@ -45,6 +46,15 @@ const state = {
   courseView: {
     selectedId: null,
     answers: {},
+  },
+
+  casualView: {
+    module: '全部',
+    unseenOnly: true,
+    currentId: null,
+    selected: null,
+    sessionSeenIds: [],
+    addedMistake: false,
   },
 
   practice: {
@@ -332,6 +342,59 @@ async function handleStaticApi(url, options = {}) {
     state.mistakes = [...mistakeMap.values()];
     persistLocalAndScheduleSync();
     return { progress: state.progress, mistakes: state.mistakes, summary };
+  }
+
+  if (url === '/api/casual/answer' && method === 'POST') {
+    const questionId = String(body.questionId || '').trim();
+    const isCorrect = Boolean(body.correct);
+    const forceMistake = Boolean(body.forceMistake);
+    const progress = { ...state.progress };
+    const seenSet = new Set(Array.isArray(progress.seenQuestionIds) ? progress.seenQuestionIds : []);
+    seenSet.add(questionId);
+    progress.seenQuestionIds = [...seenSet];
+
+    const today = getTodayStr();
+    const prevStats = progress.casualStats || {};
+    const sameDay = prevStats.todayDate === today;
+    const nextTotal = (Number(prevStats.total) || 0) + 1;
+    if (!forceMistake) {
+      progress.casualStats = {
+        total: nextTotal,
+        correct: (Number(prevStats.correct) || 0) + (isCorrect ? 1 : 0),
+        todayDate: today,
+        todayTotal: (sameDay ? Number(prevStats.todayTotal) || 0 : 0) + 1,
+        todayCorrect: (sameDay ? Number(prevStats.todayCorrect) || 0 : 0) + (isCorrect ? 1 : 0),
+      };
+      if (nextTotal % 3 === 1) {
+        progress.totalStudyMinutes = (Number(progress.totalStudyMinutes) || 0) + 1;
+      }
+      applyTodayCheckInLocal(progress);
+    }
+
+    const nowIso = new Date().toISOString();
+    const mistakeMap = new Map(state.mistakes.map((m) => [m.questionId, { ...m }]));
+    if (!isCorrect || forceMistake) {
+      const ex = mistakeMap.get(questionId);
+      if (ex) {
+        ex.wrongCount = (Number(ex.wrongCount) || 1) + 1;
+        ex.lastWrongAt = nowIso;
+        ex.mastered = false;
+      } else {
+        mistakeMap.set(questionId, {
+          questionId,
+          wrongCount: 1,
+          lastWrongAt: nowIso,
+          reason: '知识点盲区',
+          note: '',
+          mastered: false,
+          reviewCount: 0,
+        });
+      }
+    }
+    state.progress = progress;
+    state.mistakes = [...mistakeMap.values()];
+    persistLocalAndScheduleSync();
+    return { progress: state.progress, mistakes: state.mistakes };
   }
 
   if (url === '/api/questions' && method === 'POST') {
@@ -852,11 +915,11 @@ function renderDashboard(container) {
           </div>
         </div>
         <div class="card">
-          <h3 class="card-title">每日行测专项刷题</h3>
-          <p style="color:var(--ink-secondary);font-size:13.5px;">支持逐题即时解析与限时模考，错题自动沉淀至错题本。</p>
+          <h3 class="card-title">随手刷 1 题（零碎时间）</h3>
+          <p style="color:var(--ink-secondary);font-size:13.5px;">打开手机随时做 1–2 道云南真题，点选即出解析，错题自动收入错题本。</p>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button class="btn btn-primary" id="dash-quick-sprint-btn">3 分钟快刷 (5题)</button>
-            <button class="btn btn-outline" data-jump-view="practice">模块专项</button>
+            <button class="btn btn-primary" data-jump-view="casual">立刻随手刷</button>
+            <button class="btn btn-outline" id="dash-quick-sprint-btn">3 分钟快刷 (5题)</button>
           </div>
         </div>
         <div class="card">
@@ -974,6 +1037,213 @@ function startQuickSprint() {
   };
   switchView('practice');
   showToast('已抽取 5 道碎片快刷题（优先薄弱错题）');
+}
+
+/* ==================== View 1.5: Casual Drill (随手刷) ==================== */
+function pickNextCasualQuestion() {
+  const cv = state.casualView;
+  const modPool =
+    cv.module === '全部'
+      ? state.questions
+      : state.questions.filter((q) => q.module === cv.module);
+
+  if (modPool.length === 0) {
+    cv.currentId = null;
+    cv.selected = null;
+    cv.addedMistake = false;
+    return null;
+  }
+
+  const seenSet = new Set(state.progress?.seenQuestionIds || []);
+  const sessionSet = new Set(cv.sessionSeenIds || []);
+  let candidates = modPool.filter((q) => !sessionSet.has(q.id));
+  if (cv.unseenOnly) {
+    const unseen = candidates.filter((q) => !seenSet.has(q.id));
+    if (unseen.length > 0) {
+      candidates = unseen;
+    } else if (candidates.length === 0) {
+      cv.sessionSeenIds = [];
+      candidates = modPool;
+      showToast('本模块已刷完一轮，已为你重新洗牌');
+    } else {
+      showToast('本模块未刷题已刷完，为你随机巩固已刷题');
+    }
+  } else if (candidates.length === 0) {
+    cv.sessionSeenIds = [];
+    candidates = modPool;
+  }
+
+  const picked = candidates[Math.floor(Math.random() * candidates.length)];
+  cv.currentId = picked.id;
+  cv.selected = null;
+  cv.addedMistake = false;
+  if (!cv.sessionSeenIds.includes(picked.id)) {
+    cv.sessionSeenIds.push(picked.id);
+  }
+  return picked;
+}
+
+async function submitCasualAnswer(question, optIdx, forceMistake = false) {
+  const cv = state.casualView;
+  const isCorrect = optIdx === question.answer;
+  if (!forceMistake) {
+    cv.selected = optIdx;
+    cv.addedMistake = !isCorrect;
+  } else {
+    cv.addedMistake = true;
+  }
+  renderCurrentView();
+
+  try {
+    const res = await api('/api/casual/answer', {
+      method: 'POST',
+      body: JSON.stringify({
+        questionId: question.id,
+        selected: optIdx,
+        correct: isCorrect,
+        forceMistake,
+      }),
+    });
+    state.progress = res.progress;
+    state.mistakes = res.mistakes;
+    updateTopbar();
+    if (forceMistake) {
+      showToast('已收入错题本，方便之后重点复习');
+    }
+    renderCurrentView();
+  } catch (err) {
+    showToast(err.message);
+  }
+}
+
+function renderCasual(container) {
+  const cv = state.casualView;
+  let q = state.questions.find((item) => item.id === cv.currentId);
+  if (!q || (cv.module !== '全部' && q.module !== cv.module)) {
+    q = pickNextCasualQuestion();
+  }
+
+  const stats = state.progress?.casualStats || {};
+  const today = getTodayStr();
+  const todayTotal = stats.todayDate === today ? Number(stats.todayTotal) || 0 : 0;
+  const todayCorrect = stats.todayDate === today ? Number(stats.todayCorrect) || 0 : 0;
+  const todayRate = todayTotal ? Math.round((todayCorrect / todayTotal) * 100) : 0;
+
+  const filterHtml = `
+    <div class="casual-header-bar">
+      <div class="filter-pills">
+        ${['全部', ...MODULES]
+          .map(
+            (m) =>
+              `<button class="pill-btn ${cv.module === m ? 'active' : ''}" data-casual-mod="${m}">${m}</button>`
+          )
+          .join('')}
+      </div>
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <button class="pill-btn ${cv.unseenOnly ? 'active' : ''}" id="casual-unseen-toggle">
+          ${cv.unseenOnly ? '✓ 优先未刷' : '全部随机'}
+        </button>
+        <span class="badge badge-accent">今日随手刷 ${todayTotal} 题 · 正确率 ${todayRate}%</span>
+      </div>
+    </div>
+  `;
+
+  if (!q) {
+    container.innerHTML = `${filterHtml}<div class="card empty-state">当前模块暂无题目。</div>`;
+  } else {
+    const answered = cv.selected !== null;
+    const isCorrect = answered && cv.selected === q.answer;
+    const optionsHtml = q.options
+      .map((opt, idx) => {
+        let cls = 'option-btn';
+        if (answered) {
+          if (idx === q.answer) cls += ' correct';
+          else if (cv.selected === idx) cls += ' wrong';
+        }
+        return `
+          <button class="${cls}" data-casual-opt="${idx}" ${answered ? 'disabled' : ''}>
+            <span class="option-letter">${LETTERS[idx]}</span>
+            <span>${escapeHtml(opt)}</span>
+          </button>`;
+      })
+      .join('');
+
+    const analysisHtml = answered
+      ? `
+        <div class="analysis-box">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+            <strong style="color:${isCorrect ? 'var(--sage)' : 'var(--vermilion)'};">
+              ${isCorrect ? '✓ 回答正确' : `✕ 回答错误（正确答案：${LETTERS[q.answer]}）`}
+            </strong>
+            ${
+              cv.addedMistake
+                ? '<span class="casual-saved-badge">已自动加入错题本</span>'
+                : '<button class="btn btn-outline btn-sm" id="casual-force-mistake-btn">蒙对的？收入错题本</button>'
+            }
+          </div>
+          <div style="font-size:14px;color:var(--ink-secondary);line-height:1.7;">${escapeHtml(q.analysis)}</div>
+          <div style="margin-top:8px;font-size:12px;color:var(--ink-muted);">考点来源：${escapeHtml(q.keyPoint)}</div>
+        </div>
+        <div class="casual-action-row">
+          <button class="btn btn-primary" id="casual-next-btn" style="width:100%;min-height:46px;font-size:15px;">
+            下一题 →
+          </button>
+        </div>`
+      : `
+        <div class="casual-action-row">
+          <span style="font-size:12.5px;color:var(--ink-muted);">点选答案即刻出解析（错题自动入库）</span>
+          <button class="btn btn-outline btn-sm" id="casual-skip-btn">换一题</button>
+        </div>`;
+
+    container.innerHTML = `
+      ${filterHtml}
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+            <span class="badge badge-accent">${escapeHtml(q.module)}</span>
+            <span class="badge">${escapeHtml(q.subType)}</span>
+          </div>
+          <span style="font-size:12px;color:var(--ink-muted);">题库共 ${state.questions.length} 题</span>
+        </div>
+        <div class="question-stem">${escapeHtml(q.stem)}</div>
+        <div class="option-list">${optionsHtml}</div>
+        ${analysisHtml}
+      </div>
+    `;
+  }
+
+  container.querySelectorAll('[data-casual-mod]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      cv.module = btn.dataset.casualMod;
+      pickNextCasualQuestion();
+      renderCurrentView();
+    });
+  });
+
+  document.getElementById('casual-unseen-toggle')?.addEventListener('click', () => {
+    cv.unseenOnly = !cv.unseenOnly;
+    renderCurrentView();
+  });
+
+  container.querySelectorAll('[data-casual-opt]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      submitCasualAnswer(q, Number(btn.dataset.casualOpt), false);
+    });
+  });
+
+  document.getElementById('casual-force-mistake-btn')?.addEventListener('click', () => {
+    submitCasualAnswer(q, cv.selected, true);
+  });
+
+  document.getElementById('casual-next-btn')?.addEventListener('click', () => {
+    pickNextCasualQuestion();
+    renderCurrentView();
+  });
+
+  document.getElementById('casual-skip-btn')?.addEventListener('click', () => {
+    pickNextCasualQuestion();
+    renderCurrentView();
+  });
 }
 
 /* ==================== View 2: Courses (系统微课) ==================== */
@@ -2670,6 +2940,9 @@ function renderCurrentView() {
       case 'dashboard':
         renderDashboard(container);
         break;
+      case 'casual':
+        renderCasual(container);
+        break;
       case 'courses':
         renderCourses(container);
         break;
@@ -2824,15 +3097,29 @@ function initModals() {
 
 function initKeyboardShortcuts() {
   document.addEventListener('keydown', (e) => {
-    if (state.activeView !== 'practice' || state.practice.finishedSummary) return;
     if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) {
       return;
     }
+    const key = e.key.toUpperCase();
+    const map = { '1': 0, '2': 1, '3': 2, '4': 3, A: 0, B: 1, C: 2, D: 3 };
+
+    if (state.activeView === 'casual') {
+      const cv = state.casualView;
+      const q = state.questions.find((item) => item.id === cv.currentId);
+      if (!q) return;
+      if (map[key] !== undefined && cv.selected === null) {
+        submitCasualAnswer(q, map[key], false);
+      } else if (e.key === 'Enter' || e.key === 'ArrowRight') {
+        pickNextCasualQuestion();
+        renderCurrentView();
+      }
+      return;
+    }
+
+    if (state.activeView !== 'practice' || state.practice.finishedSummary) return;
     const pr = state.practice;
     if (pr.pool.length === 0) return;
 
-    const key = e.key.toUpperCase();
-    const map = { '1': 0, '2': 1, '3': 2, '4': 3, A: 0, B: 1, C: 2, D: 3 };
     if (map[key] !== undefined) {
       const q = pr.pool[pr.index];
       if (pr.mode === '逐题练习' && pr.revealed[q.id]) return;
@@ -2998,11 +3285,16 @@ function initTouchSwipe() {
   container.addEventListener(
     'touchend',
     (e) => {
-      if (state.activeView !== 'practice' || state.practice.finishedSummary) return;
       if (e.changedTouches.length !== 1) return;
       const dx = e.changedTouches[0].clientX - startX;
       const dy = e.changedTouches[0].clientY - startY;
       if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+        if (state.activeView === 'casual' && dx < 0) {
+          pickNextCasualQuestion();
+          renderCurrentView();
+          return;
+        }
+        if (state.activeView !== 'practice' || state.practice.finishedSummary) return;
         const pr = state.practice;
         if (dx < 0 && pr.index < pr.pool.length - 1) {
           pr.index += 1;

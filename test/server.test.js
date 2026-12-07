@@ -68,7 +68,7 @@ test('data files integrity check', async () => {
     await fs.readFile(path.join(ROOT_DIR, 'data/questions.json'), 'utf-8')
   );
   assert.ok(Array.isArray(questions));
-  assert.ok(questions.length >= 25, 'Expected at least 25 questions');
+  assert.ok(questions.length >= 100, 'Expected at least 100 questions');
 
   const expectedModules = new Set([
     '常识判断',
@@ -113,7 +113,7 @@ test('data files integrity check', async () => {
   const courses = JSON.parse(
     await fs.readFile(path.join(ROOT_DIR, 'data/courses.json'), 'utf-8')
   );
-  assert.ok(Array.isArray(courses) && courses.length >= 3);
+  assert.ok(Array.isArray(courses) && courses.length >= 8);
   for (const lesson of courses) {
     assert.ok(lesson.id && lesson.title);
     assert.ok(Array.isArray(lesson.sections) && lesson.sections.length > 0);
@@ -246,6 +246,27 @@ test('API integration tests in isolated temp workspace', async (t) => {
     url: `/api/essays/drafts/${draft.id}`,
   });
   assert.equal(delDraftRes.status, 200);
+
+  // 5.5 POST /api/casual/answer (wrong auto-adds to mistakes; forceMistake adds right answer)
+  const casualWrongRes = await request(handler, {
+    method: 'POST',
+    url: '/api/casual/answer',
+    body: { questionId: 'q-cs-1', selected: 0, correct: false },
+  });
+  assert.equal(casualWrongRes.status, 200);
+  const casualWrong = casualWrongRes.json();
+  assert.ok(casualWrong.progress.seenQuestionIds.includes('q-cs-1'));
+  assert.equal(casualWrong.progress.casualStats.total, 1);
+  assert.ok(casualWrong.mistakes.some((m) => m.questionId === 'q-cs-1'));
+
+  const casualForceRes = await request(handler, {
+    method: 'POST',
+    url: '/api/casual/answer',
+    body: { questionId: 'q-cs-2', selected: 1, correct: true, forceMistake: true },
+  });
+  assert.equal(casualForceRes.status, 200);
+  const casualForce = casualForceRes.json();
+  assert.ok(casualForce.mistakes.some((m) => m.questionId === 'q-cs-2'));
 
   // 6. Notes GET/PUT and path traversal protection
   const putNoteRes = await request(handler, {
@@ -423,6 +444,7 @@ test('buildPages generates static GitHub Pages output with relative paths', asyn
   assert.ok(indexHtml.includes('id="layout-toggle-btn"'));
   assert.ok(indexHtml.includes('id="theme-toggle-btn"'));
   assert.ok(indexHtml.includes('id="bottom-nav"'));
+  assert.ok(indexHtml.includes('data-view="casual"'));
 
   const notesIndex = JSON.parse(
     await fs.readFile(path.join(tmpOut, 'notes/index.json'), 'utf-8')

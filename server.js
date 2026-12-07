@@ -378,6 +378,85 @@ export function createRequestHandler({
         });
       }
 
+      if (pathname === '/api/casual/answer' && method === 'POST') {
+        const body = await parseJsonBody(req);
+        if (typeof body.questionId !== 'string' || !body.questionId.trim()) {
+          return sendError(res, 400, '缺少有效的 questionId');
+        }
+        const questionId = body.questionId.trim();
+        const isCorrect = Boolean(body.correct);
+        const forceMistake = Boolean(body.forceMistake);
+
+        const [progress, mistakes] = await Promise.all([
+          readJson(paths.progress, {
+            streakDays: 0,
+            lastCheckInDate: null,
+            checkInDates: [],
+            totalStudyMinutes: 0,
+            completedLessons: [],
+            seenQuestionIds: [],
+            casualStats: { total: 0, correct: 0, todayDate: null, todayTotal: 0, todayCorrect: 0 },
+            sessions: [],
+            tasks: [],
+          }),
+          readJson(paths.mistakes, []),
+        ]);
+
+        const seenSet = new Set(Array.isArray(progress.seenQuestionIds) ? progress.seenQuestionIds : []);
+        seenSet.add(questionId);
+        progress.seenQuestionIds = [...seenSet];
+
+        const today = getTodayDateString();
+        const prevStats = progress.casualStats || {};
+        const sameDay = prevStats.todayDate === today;
+        const nextTotal = (Number(prevStats.total) || 0) + 1;
+        if (!forceMistake) {
+          progress.casualStats = {
+            total: nextTotal,
+            correct: (Number(prevStats.correct) || 0) + (isCorrect ? 1 : 0),
+            todayDate: today,
+            todayTotal: (sameDay ? Number(prevStats.todayTotal) || 0 : 0) + 1,
+            todayCorrect: (sameDay ? Number(prevStats.todayCorrect) || 0 : 0) + (isCorrect ? 1 : 0),
+          };
+          if (nextTotal % 3 === 1) {
+            progress.totalStudyMinutes = (Number(progress.totalStudyMinutes) || 0) + 1;
+          }
+          applyTodayCheckIn(progress);
+        }
+
+        const nowIso = new Date().toISOString();
+        const mistakeMap = new Map(mistakes.map((m) => [m.questionId, m]));
+        if (!isCorrect || forceMistake) {
+          const existing = mistakeMap.get(questionId);
+          if (existing) {
+            existing.wrongCount = (Number(existing.wrongCount) || 1) + 1;
+            existing.lastWrongAt = nowIso;
+            existing.mastered = false;
+          } else {
+            mistakeMap.set(questionId, {
+              questionId,
+              wrongCount: 1,
+              lastWrongAt: nowIso,
+              reason: '知识点盲区',
+              note: '',
+              mastered: false,
+              reviewCount: 0,
+            });
+          }
+        }
+
+        const updatedMistakes = [...mistakeMap.values()];
+        await Promise.all([
+          writeJson(paths.progress, progress),
+          writeJson(paths.mistakes, updatedMistakes),
+        ]);
+
+        return sendJson(res, 200, {
+          progress,
+          mistakes: updatedMistakes,
+        });
+      }
+
       if (pathname === '/api/questions' && method === 'POST') {
         const body = await parseJsonBody(req);
         const incoming = Array.isArray(body.questions)

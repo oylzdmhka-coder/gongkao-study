@@ -28,29 +28,33 @@
           <span class="nav-code">01</span>
           <span>备考总览</span>
         </button>
-        <button class="nav-item" data-view="courses">
+        <button class="nav-item" data-view="casual">
           <span class="nav-code">02</span>
+          <span>随手刷</span>
+        </button>
+        <button class="nav-item" data-view="courses">
+          <span class="nav-code">03</span>
           <span>系统微课</span>
         </button>
         <button class="nav-item" data-view="practice">
-          <span class="nav-code">03</span>
+          <span class="nav-code">04</span>
           <span>行测刷题</span>
         </button>
         <button class="nav-item" data-view="speedmath">
-          <span class="nav-code">04</span>
+          <span class="nav-code">05</span>
           <span>速算训练</span>
         </button>
         <button class="nav-item" data-view="mistakes">
-          <span class="nav-code">05</span>
+          <span class="nav-code">06</span>
           <span>错题本</span>
           <span class="nav-badge" id="mistake-badge">0</span>
         </button>
         <button class="nav-item" data-view="essays">
-          <span class="nav-code">06</span>
+          <span class="nav-code">07</span>
           <span>申论工作台</span>
         </button>
         <button class="nav-item" data-view="notes">
-          <span class="nav-code">07</span>
+          <span class="nav-code">08</span>
           <span>学习笔记</span>
         </button>
       </nav>
@@ -98,9 +102,9 @@
 
     <nav class="bottom-nav" id="bottom-nav" aria-label="手机底部导航">
       <button class="bottom-nav-item active" data-view="dashboard">总览</button>
+      <button class="bottom-nav-item" data-view="casual">随手刷</button>
       <button class="bottom-nav-item" data-view="courses">微课</button>
       <button class="bottom-nav-item" data-view="practice">刷题</button>
-      <button class="bottom-nav-item" data-view="speedmath">速算</button>
       <button class="bottom-nav-item" data-view="mistakes">
         <span>错题</span>
         <span class="bottom-badge" id="mobile-mistake-badge">0</span>
@@ -109,6 +113,7 @@
     </nav>
 
     <div class="mobile-more-sheet hidden" id="mobile-more-sheet">
+      <button class="mobile-sheet-item" data-more-view="speedmath">速算训练（百化分 / 公式）</button>
       <button class="mobile-sheet-item" data-more-view="essays">申论工作台（规范词 / 练笔）</button>
       <button class="mobile-sheet-item" data-more-view="notes">学习笔记（Markdown 阅读/编辑）</button>
       <button class="mobile-sheet-item" id="more-ipad-guide">iPad / 手机使用手册</button>
