@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#2B4C7E" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="公考工作台" />
@@ -66,6 +66,12 @@
           <h1 class="page-title" id="page-title">备考总览</h1>
         </div>
         <div class="topbar-right">
+          <div class="view-controls">
+            <button class="btn-chip" id="layout-toggle-btn" title="切换手机竖屏 / 电脑宽屏布局">切竖屏</button>
+            <button class="btn-chip" id="theme-toggle-btn" title="切换日间 / 护眼暗夜模式">暗夜</button>
+            <button class="btn-chip" id="font-toggle-btn" title="切换标准字号 / 大字阅读">大字</button>
+          </div>
+
           <button class="sync-pill" id="sync-status-btn" title="配置 GitHub 私有 Gist 云同步或导出备份">
             <span class="sync-dot" id="sync-dot"></span>
             <span id="sync-status-text">未配置云同步</span>
@@ -88,6 +94,25 @@
       <main class="view-container" id="view-container">
         <div class="loading-state">正在加载备考数据...</div>
       </main>
+    </div>
+
+    <nav class="bottom-nav" id="bottom-nav" aria-label="手机底部导航">
+      <button class="bottom-nav-item active" data-view="dashboard">总览</button>
+      <button class="bottom-nav-item" data-view="courses">微课</button>
+      <button class="bottom-nav-item" data-view="practice">刷题</button>
+      <button class="bottom-nav-item" data-view="speedmath">速算</button>
+      <button class="bottom-nav-item" data-view="mistakes">
+        <span>错题</span>
+        <span class="bottom-badge" id="mobile-mistake-badge">0</span>
+      </button>
+      <button class="bottom-nav-item" id="mobile-more-btn" type="button">更多</button>
+    </nav>
+
+    <div class="mobile-more-sheet hidden" id="mobile-more-sheet">
+      <button class="mobile-sheet-item" data-more-view="essays">申论工作台（规范词 / 练笔）</button>
+      <button class="mobile-sheet-item" data-more-view="notes">学习笔记（Markdown 阅读/编辑）</button>
+      <button class="mobile-sheet-item" id="more-ipad-guide">iPad / 手机使用手册</button>
+      <button class="mobile-sheet-item" id="more-exam-config">修改目标考试与日期</button>
     </div>
   </div>
 

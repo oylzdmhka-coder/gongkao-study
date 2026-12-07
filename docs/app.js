@@ -512,13 +512,15 @@ function updateTopbar() {
     VIEW_TITLES[state.activeView] || '备考工作台';
   if (state.progress) {
     document.getElementById('topbar-exam-name').textContent =
-      state.progress.examName || '国家公务员考试';
+      state.progress.examName || '云南省公务员考试（省考）';
     document.getElementById('topbar-countdown').textContent = `${daysUntil(
       state.progress.examDate
     )} 天`;
   }
   const unmasteredCount = state.mistakes.filter((m) => !m.mastered).length;
   document.getElementById('mistake-badge').textContent = String(unmasteredCount);
+  const mobileBadge = document.getElementById('mobile-mistake-badge');
+  if (mobileBadge) mobileBadge.textContent = String(unmasteredCount);
 }
 
 function switchView(viewName) {
@@ -526,8 +528,131 @@ function switchView(viewName) {
   document.querySelectorAll('#sidebar-nav .nav-item').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.view === viewName);
   });
+  document.querySelectorAll('#bottom-nav .bottom-nav-item[data-view]').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.view === viewName);
+  });
+  const sheet = document.getElementById('mobile-more-sheet');
+  if (sheet) sheet.classList.add('hidden');
   updateTopbar();
   renderCurrentView();
+}
+
+/* ==================== UI Prefs (Portrait / Theme / Font) ==================== */
+const UI_PREFS_KEY = 'gongkao_ui_prefs_v1';
+
+function loadUiPrefs() {
+  try {
+    const raw = localStorage.getItem(UI_PREFS_KEY);
+    return {
+      layoutMode: 'auto', // 'auto' | 'portrait' | 'wide'
+      theme: 'light', // 'light' | 'dark'
+      fontSize: 'normal', // 'normal' | 'large'
+      ...(raw ? JSON.parse(raw) : {}),
+    };
+  } catch {
+    return { layoutMode: 'auto', theme: 'light', fontSize: 'normal' };
+  }
+}
+
+function saveUiPrefs(prefs) {
+  try {
+    localStorage.setItem(UI_PREFS_KEY, JSON.stringify(prefs));
+  } catch {
+    // ignore
+  }
+}
+
+function isEffectivePortrait(prefs) {
+  return (
+    prefs.layoutMode === 'portrait' ||
+    (prefs.layoutMode === 'auto' && window.innerWidth <= 680)
+  );
+}
+
+function applyUiPrefs() {
+  const prefs = loadUiPrefs();
+  const portrait = isEffectivePortrait(prefs);
+  document.body.classList.toggle('layout-portrait', portrait);
+  document.body.classList.toggle('theme-dark', prefs.theme === 'dark');
+  document.body.classList.toggle('font-large', prefs.fontSize === 'large');
+
+  const layoutBtn = document.getElementById('layout-toggle-btn');
+  const themeBtn = document.getElementById('theme-toggle-btn');
+  const fontBtn = document.getElementById('font-toggle-btn');
+  if (layoutBtn) {
+    layoutBtn.textContent = portrait ? '切宽屏' : '切竖屏';
+    layoutBtn.classList.toggle('active', portrait);
+  }
+  if (themeBtn) {
+    themeBtn.textContent = prefs.theme === 'dark' ? '日间' : '暗夜';
+    themeBtn.classList.toggle('active', prefs.theme === 'dark');
+  }
+  if (fontBtn) {
+    fontBtn.textContent = prefs.fontSize === 'large' ? '标准字' : '大字';
+    fontBtn.classList.toggle('active', prefs.fontSize === 'large');
+  }
+}
+
+function initUiPrefs() {
+  applyUiPrefs();
+  window.addEventListener('resize', applyUiPrefs);
+
+  document.getElementById('layout-toggle-btn')?.addEventListener('click', () => {
+    const prefs = loadUiPrefs();
+    const currentlyPortrait = isEffectivePortrait(prefs);
+    prefs.layoutMode = currentlyPortrait ? 'wide' : 'portrait';
+    saveUiPrefs(prefs);
+    applyUiPrefs();
+    showToast(currentlyPortrait ? '已切换为宽屏模式' : '已切换为手机竖屏模式');
+  });
+
+  document.getElementById('theme-toggle-btn')?.addEventListener('click', () => {
+    const prefs = loadUiPrefs();
+    prefs.theme = prefs.theme === 'dark' ? 'light' : 'dark';
+    saveUiPrefs(prefs);
+    applyUiPrefs();
+  });
+
+  document.getElementById('font-toggle-btn')?.addEventListener('click', () => {
+    const prefs = loadUiPrefs();
+    prefs.fontSize = prefs.fontSize === 'large' ? 'normal' : 'large';
+    saveUiPrefs(prefs);
+    applyUiPrefs();
+  });
+
+  document.querySelectorAll('#bottom-nav .bottom-nav-item[data-view]').forEach((btn) => {
+    btn.addEventListener('click', () => switchView(btn.dataset.view));
+  });
+
+  const moreBtn = document.getElementById('mobile-more-btn');
+  const moreSheet = document.getElementById('mobile-more-sheet');
+  if (moreBtn && moreSheet) {
+    moreBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      moreSheet.classList.toggle('hidden');
+    });
+    document.addEventListener('click', (e) => {
+      if (!moreSheet.classList.contains('hidden') && !moreSheet.contains(e.target)) {
+        moreSheet.classList.add('hidden');
+      }
+    });
+  }
+
+  document.querySelectorAll('[data-more-view]').forEach((btn) => {
+    btn.addEventListener('click', () => switchView(btn.dataset.moreView));
+  });
+
+  document.getElementById('more-ipad-guide')?.addEventListener('click', () => {
+    state.notesView.selectedFilename = '06-iPad与GoodNotes保姆级使用手册.md';
+    state.notesView.content = '';
+    switchView('notes');
+    loadNoteContent('06-iPad与GoodNotes保姆级使用手册.md');
+  });
+
+  document.getElementById('more-exam-config')?.addEventListener('click', () => {
+    moreSheet?.classList.add('hidden');
+    document.getElementById('exam-config-btn')?.click();
+  });
 }
 
 /* ==================== Pomodoro Timer ==================== */
@@ -729,7 +854,10 @@ function renderDashboard(container) {
         <div class="card">
           <h3 class="card-title">每日行测专项刷题</h3>
           <p style="color:var(--ink-secondary);font-size:13.5px;">支持逐题即时解析与限时模考，错题自动沉淀至错题本。</p>
-          <button class="btn btn-outline" data-jump-view="practice">立即开始刷题</button>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="btn btn-primary" id="dash-quick-sprint-btn">3 分钟快刷 (5题)</button>
+            <button class="btn btn-outline" data-jump-view="practice">模块专项</button>
+          </div>
         </div>
         <div class="card">
           <h3 class="card-title">资料分析百化分速测</h3>
@@ -812,6 +940,40 @@ function renderDashboard(container) {
       loadNoteContent('06-iPad与GoodNotes保姆级使用手册.md');
     });
   }
+
+  document.getElementById('dash-quick-sprint-btn')?.addEventListener('click', startQuickSprint);
+}
+
+function startQuickSprint() {
+  const unmasteredIds = new Set(
+    state.mistakes.filter((m) => !m.mastered).map((m) => m.questionId)
+  );
+  const priority = state.questions.filter((q) => unmasteredIds.has(q.id));
+  const rest = state.questions
+    .filter((q) => !unmasteredIds.has(q.id))
+    .sort(() => Math.random() - 0.5);
+  const picked = [...priority, ...rest].slice(0, 5);
+  if (picked.length === 0) {
+    showToast('题库暂无题目');
+    return;
+  }
+  if (state.practice.timerId) {
+    clearInterval(state.practice.timerId);
+  }
+  state.practice = {
+    module: '碎片5题快刷',
+    mode: '逐题练习',
+    pool: picked,
+    index: 0,
+    answers: {},
+    revealed: {},
+    startedAt: Date.now(),
+    elapsedSec: 0,
+    timerId: null,
+    finishedSummary: null,
+  };
+  switchView('practice');
+  showToast('已抽取 5 道碎片快刷题（优先薄弱错题）');
 }
 
 /* ==================== View 2: Courses (系统微课) ==================== */
@@ -1115,6 +1277,7 @@ function renderPractice(container) {
           <button class="pill-btn ${pr.mode === '逐题练习' ? 'active' : ''}" data-practice-mode="逐题练习">逐题练习</button>
           <button class="pill-btn ${pr.mode === '限时模考' ? 'active' : ''}" data-practice-mode="限时模考">限时模考</button>
         </div>
+        <button class="btn btn-primary btn-sm" id="practice-quick-sprint-btn">3分钟快刷5题</button>
         <button class="btn btn-outline btn-sm" id="open-question-modal-btn">+ 录入/导入题目</button>
       </div>
     </div>
@@ -1266,6 +1429,9 @@ function renderPractice(container) {
               }>下一题</button>
             </div>
           </div>
+          <div style="margin-top:10px;text-align:center;font-size:12px;color:var(--ink-muted);">
+            提示：手机竖屏可左右滑动切换上一题 / 下一题
+          </div>
         </div>
         ${sheetHtml}
       </div>
@@ -1292,6 +1458,8 @@ function renderPractice(container) {
       document.getElementById('question-modal').classList.remove('hidden');
     });
   }
+
+  document.getElementById('practice-quick-sprint-btn')?.addEventListener('click', startQuickSprint);
 
   const restartBtn = document.getElementById('restart-practice-btn');
   if (restartBtn) {
@@ -2794,6 +2962,41 @@ async function fetchStaticJson(path) {
   return res.json();
 }
 
+function initTouchSwipe() {
+  const container = document.getElementById('view-container');
+  let startX = 0;
+  let startY = 0;
+  container.addEventListener(
+    'touchstart',
+    (e) => {
+      if (e.touches.length !== 1) return;
+      startX = e.touches[0].clientX;
+      startY = e.touches[0].clientY;
+    },
+    { passive: true }
+  );
+  container.addEventListener(
+    'touchend',
+    (e) => {
+      if (state.activeView !== 'practice' || state.practice.finishedSummary) return;
+      if (e.changedTouches.length !== 1) return;
+      const dx = e.changedTouches[0].clientX - startX;
+      const dy = e.changedTouches[0].clientY - startY;
+      if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+        const pr = state.practice;
+        if (dx < 0 && pr.index < pr.pool.length - 1) {
+          pr.index += 1;
+          renderCurrentView();
+        } else if (dx > 0 && pr.index > 0) {
+          pr.index -= 1;
+          renderCurrentView();
+        }
+      }
+    },
+    { passive: true }
+  );
+}
+
 async function bootstrap() {
   if (
     'serviceWorker' in navigator &&
@@ -2805,10 +3008,12 @@ async function bootstrap() {
   document.querySelectorAll('#sidebar-nav .nav-item').forEach((btn) => {
     btn.addEventListener('click', () => switchView(btn.dataset.view));
   });
+  initUiPrefs();
   initPomodoro();
   initModals();
   initSyncModal();
   initKeyboardShortcuts();
+  initTouchSwipe();
 
   try {
     let data = null;

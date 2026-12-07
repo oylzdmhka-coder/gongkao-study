@@ -420,6 +420,9 @@ test('buildPages generates static GitHub Pages output with relative paths', asyn
   assert.ok(indexHtml.includes('./styles.css'));
   assert.ok(indexHtml.includes('./app.js'));
   assert.ok(indexHtml.includes('./manifest.webmanifest'));
+  assert.ok(indexHtml.includes('id="layout-toggle-btn"'));
+  assert.ok(indexHtml.includes('id="theme-toggle-btn"'));
+  assert.ok(indexHtml.includes('id="bottom-nav"'));
 
   const notesIndex = JSON.parse(
     await fs.readFile(path.join(tmpOut, 'notes/index.json'), 'utf-8')
