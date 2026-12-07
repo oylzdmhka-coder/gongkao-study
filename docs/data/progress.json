@@ -1,5 +1,5 @@
 {
-  "examName": "云南省考 / 云南事业单位联考",
+  "examName": "云南省公务员考试（省考）",
   "examDate": "2027-03-20",
   "dailyTargetQuestions": 20,
   "streakDays": 0,
@@ -28,7 +28,7 @@
     },
     {
       "id": "task-4",
-      "text": "完成 1 道 200 字申论 / 综应 A 类小题并积累 3 个规范词",
+      "text": "完成 1 道 200 字云南省考申论小题并积累 3 个规范词",
       "module": "申论",
       "done": false
     }
