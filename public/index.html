@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#2B4C7E" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="公考工作台" />
+  <title>公考备考工作台 · 云南省考 / 事业编学习系统</title>
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="apple-touch-icon" href="./icon.svg" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark">公</div>
+        <div>
+          <div class="brand-title">公考备考工作台</div>
+          <div class="brand-sub">Paper &amp; Ink Study Desk</div>
+        </div>
+      </div>
+
+      <nav class="nav-list" id="sidebar-nav">
+        <button class="nav-item active" data-view="dashboard">
+          <span class="nav-code">01</span>
+          <span>备考总览</span>
+        </button>
+        <button class="nav-item" data-view="practice">
+          <span class="nav-code">02</span>
+          <span>行测刷题</span>
+        </button>
+        <button class="nav-item" data-view="speedmath">
+          <span class="nav-code">03</span>
+          <span>速算训练</span>
+        </button>
+        <button class="nav-item" data-view="mistakes">
+          <span class="nav-code">04</span>
+          <span>错题本</span>
+          <span class="nav-badge" id="mistake-badge">0</span>
+        </button>
+        <button class="nav-item" data-view="essays">
+          <span class="nav-code">05</span>
+          <span>申论工作台</span>
+        </button>
+        <button class="nav-item" data-view="notes">
+          <span class="nav-code">06</span>
+          <span>学习笔记</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="sidebar-tip">快捷键：刷题时按 <code>1-4</code> 或 <code>A-D</code> 作答，<code>Enter</code> 下一题</div>
+      </div>
+    </aside>
+
+    <div class="main-area">
+      <header class="topbar">
+        <div class="topbar-left">
+          <h1 class="page-title" id="page-title">备考总览</h1>
+        </div>
+        <div class="topbar-right">
+          <button class="sync-pill" id="sync-status-btn" title="配置 GitHub 私有 Gist 云同步或导出备份">
+            <span class="sync-dot" id="sync-dot"></span>
+            <span id="sync-status-text">未配置云同步</span>
+          </button>
+
+          <button class="countdown-pill" id="exam-config-btn" title="点击修改目标考试与日期">
+            <span id="topbar-exam-name">国家公务员考试</span>
+            <strong id="topbar-countdown">-- 天</strong>
+          </button>
+
+          <div class="pomodoro-widget" id="pomodoro-widget">
+            <button class="pomo-mode-btn" id="pomo-mode-btn" title="切换专注/休息模式">专注</button>
+            <span class="pomo-time" id="pomo-time">25:00</span>
+            <button class="btn btn-sm btn-primary" id="pomo-toggle-btn">开始</button>
+            <button class="btn btn-sm btn-ghost" id="pomo-reset-btn">重置</button>
+          </div>
+        </div>
+      </header>
+
+      <main class="view-container" id="view-container">
+        <div class="loading-state">正在加载备考数据...</div>
+      </main>
+    </div>
+  </div>
+
+  <!-- 考试设置弹窗 -->
+  <div class="modal-backdrop hidden" id="exam-modal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>设置目标考试</h3>
+        <button class="btn-icon" data-close-modal="exam-modal">✕</button>
+      </div>
+      <form id="exam-form" class="form-stack">
+        <label class="field">
+          <span>考试名称</span>
+          <input type="text" id="input-exam-name" required />
+        </label>
+        <label class="field">
+          <span>考试日期</span>
+          <input type="date" id="input-exam-date" required />
+        </label>
+        <label class="field">
+          <span>每日目标刷题数</span>
+          <input type="number" id="input-daily-target" min="5" max="200" required />
+        </label>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost" data-close-modal="exam-modal">取消</button>
+          <button type="submit" class="btn btn-primary">保存设置</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 录入/导入题目弹窗 -->
+  <div class="modal-backdrop hidden" id="question-modal">
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <h3>录入 / 导入行测题目</h3>
+        <button class="btn-icon" data-close-modal="question-modal">✕</button>
+      </div>
+      <div class="tab-bar compact" id="import-mode-tabs">
+        <button type="button" class="tab-btn active" data-import-tab="single">单题录入</button>
+        <button type="button" class="tab-btn" data-import-tab="json">批量 JSON 导入</button>
+      </div>
+      <form id="single-question-form" class="form-stack">
+        <div class="grid-3">
+          <label class="field">
+            <span>所属模块</span>
+            <select id="q-module" required>
+              <option value="常识判断">常识判断</option>
+              <option value="言语理解">言语理解</option>
+              <option value="数量关系">数量关系</option>
+              <option value="判断推理">判断推理</option>
+              <option value="资料分析">资料分析</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>细分题型</span>
+            <input type="text" id="q-subtype" placeholder="如：逻辑填空、工程问题" value="专项练习" />
+          </label>
+          <label class="field">
+            <span>难度</span>
+            <select id="q-difficulty">
+              <option value="基础">基础</option>
+              <option value="中等" selected>中等</option>
+              <option value="拔高">拔高</option>
+            </select>
+          </label>
+        </div>
+        <label class="field">
+          <span>题干内容</span>
+          <textarea id="q-stem" rows="3" required placeholder="输入完整题干..."></textarea>
+        </label>
+        <div class="grid-2">
+          <label class="field"><span>选项 A</span><input type="text" id="q-opt-0" required /></label>
+          <label class="field"><span>选项 B</span><input type="text" id="q-opt-1" required /></label>
+          <label class="field"><span>选项 C</span><input type="text" id="q-opt-2" required /></label>
+          <label class="field"><span>选项 D</span><input type="text" id="q-opt-3" required /></label>
+        </div>
+        <div class="grid-2">
+          <label class="field">
+            <span>正确答案</span>
+            <select id="q-answer">
+              <option value="0">A</option>
+              <option value="1">B</option>
+              <option value="2">C</option>
+              <option value="3">D</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>核心考点</span>
+            <input type="text" id="q-keypoint" placeholder="如：两期比重差" />
+          </label>
+        </div>
+        <label class="field">
+          <span>解析说明</span>
+          <textarea id="q-analysis" rows="2" placeholder="输入解题思路与解析..."></textarea>
+        </label>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost" data-close-modal="question-modal">取消</button>
+          <button type="submit" class="btn btn-primary">添加到题库</button>
+        </div>
+      </form>
+
+      <form id="json-question-form" class="form-stack hidden">
+        <label class="field">
+          <span>粘贴题目 JSON 数组（每题需包含 module, stem, options[4], answer(0-3)）</span>
+          <textarea id="q-json-input" rows="10" placeholder='[{"module":"常识判断","subType":"时政","difficulty":"基础","stem":"...","options":["A","B","C","D"],"answer":0,"analysis":"...","keyPoint":"..."}]'></textarea>
+        </label>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost" data-close-modal="question-modal">取消</button>
+          <button type="submit" class="btn btn-primary">批量导入</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 新建笔记弹窗 -->
+  <div class="modal-backdrop hidden" id="note-modal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>新建学习笔记</h3>
+        <button class="btn-icon" data-close-modal="note-modal">✕</button>
+      </div>
+      <form id="new-note-form" class="form-stack">
+        <label class="field">
+          <span>文件名（自动补全 .md 后缀）</span>
+          <input type="text" id="input-note-filename" placeholder="例如：05-高频成语辨析" required />
+        </label>
+        <label class="field">
+          <span>笔记标题</span>
+          <input type="text" id="input-note-title" placeholder="例如：高频成语辨析汇总" required />
+        </label>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-ghost" data-close-modal="note-modal">取消</button>
+          <button type="submit" class="btn btn-primary">创建笔记</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- 云同步与备份弹窗 -->
+  <div class="modal-backdrop hidden" id="sync-modal">
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <h3>跨设备云同步与数据备份</h3>
+        <button class="btn-icon" data-close-modal="sync-modal">✕</button>
+      </div>
+      <div class="form-stack">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <span class="badge badge-accent" id="sync-runtime-badge">运行模式检测中</span>
+          <span style="font-size:12.5px;color:var(--ink-muted);" id="sync-last-time">尚未同步</span>
+        </div>
+
+        <details class="sync-guide">
+          <summary>3 步开通 GitHub 私有 Gist 自动云同步（仅自己可见，完全免费）</summary>
+          <ol style="margin:8px 0 0;padding-left:18px;font-size:13px;color:var(--ink-secondary);line-height:1.7;">
+            <li>打开 GitHub 右上角头像 → <code>Settings</code> → 最底部 <code>Developer settings</code> → <code>Personal access tokens</code> → <code>Tokens (classic)</code> → <code>Generate new token (classic)</code>。</li>
+            <li>只勾选 <strong><code>gist</code></strong> 一项权限，生成并复制 Token。</li>
+            <li>在公司电脑和 iPad 各自粘贴一次 Token 并点击「连接并自动匹配云空间」，以后做题、错题、打卡和申论草稿会自动同步。</li>
+          </ol>
+        </details>
+
+        <form id="sync-config-form" class="form-stack">
+          <label class="field">
+            <span>GitHub Personal Access Token（仅保存在当前设备浏览器本地，不会上传到代码库）</span>
+            <input type="password" id="input-gist-token" placeholder="ghp_xxxxxxxxxxxxxxxxxxxx" autocomplete="off" />
+          </label>
+          <div class="grid-2">
+            <label class="field">
+              <span>Gist ID（首次连接会自动查找或创建，无须手动填写）</span>
+              <input type="text" id="input-gist-id" placeholder="自动识别或手动填入 Gist ID" />
+            </label>
+            <label class="field" style="justify-content:flex-end;">
+              <span style="display:flex;align-items:center;gap:8px;padding:9px 0;">
+                <input type="checkbox" id="input-auto-sync" checked style="width:auto;" />
+                <span>每次练习/保存后自动推送到云端</span>
+              </span>
+            </label>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="submit" class="btn btn-primary">连接并自动匹配云空间</button>
+            <button type="button" class="btn btn-outline" id="sync-pull-btn">立即拉取云端</button>
+            <button type="button" class="btn btn-outline" id="sync-push-btn">立即推送云端</button>
+            <button type="button" class="btn btn-danger" id="sync-disconnect-btn">断开云同步</button>
+          </div>
+        </form>
+
+        <div style="border-top:1px solid var(--border);padding-top:14px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+          <span style="font-size:13px;color:var(--ink-secondary);">本地文件备份（不连网也能导出/恢复全部进度）：</span>
+          <div style="display:flex;gap:8px;">
+            <button type="button" class="btn btn-outline btn-sm" id="export-backup-btn">导出学习数据 JSON</button>
+            <label class="btn btn-outline btn-sm" style="margin:0;cursor:pointer;">
+              导入学习数据 JSON
+              <input type="file" id="import-backup-input" accept="application/json,.json" class="hidden" />
+            </label>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast-container" id="toast-container"></div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

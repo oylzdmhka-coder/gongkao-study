@@ -1,0 +1,12 @@
+{
+  "name": "gongkao-study",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "公务员考试（国考/省考）离线备考学习工作台",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/*.test.js",
+    "build:pages": "node scripts/build-pages.js"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "name": "公考备考工作台",
+  "short_name": "公考工作台",
+  "description": "云南省考 / 事业单位联考离线刷题、速算、错题本与申论工作台",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#F7F5F0",
+  "theme_color": "#2B4C7E",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

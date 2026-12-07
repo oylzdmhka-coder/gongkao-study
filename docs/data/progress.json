@@ -1,0 +1,36 @@
+{
+  "examName": "云南省考 / 云南事业单位联考",
+  "examDate": "2027-03-20",
+  "dailyTargetQuestions": 20,
+  "streakDays": 0,
+  "lastCheckInDate": null,
+  "checkInDates": [],
+  "totalStudyMinutes": 0,
+  "sessions": [],
+  "tasks": [
+    {
+      "id": "task-1",
+      "text": "上午碎片 10 分钟：完成 1 轮百化分速测（10题）",
+      "module": "资料分析",
+      "done": false
+    },
+    {
+      "id": "task-2",
+      "text": "午休碎片 15 分钟：刷 10 道言语理解或判断推理（免动笔）",
+      "module": "言语理解",
+      "done": false
+    },
+    {
+      "id": "task-3",
+      "text": "晚上回家 20 分钟：用 iPad GoodNotes 精练 1 篇资料分析真题",
+      "module": "资料分析",
+      "done": false
+    },
+    {
+      "id": "task-4",
+      "text": "完成 1 道 200 字申论 / 综应 A 类小题并积累 3 个规范词",
+      "module": "申论",
+      "done": false
+    }
+  ]
+}
