@@ -51,6 +51,8 @@ const state = {
 
   casualView: {
     module: '全部',
+    subType: '全部',
+    source: '全部',
     unseenOnly: true,
     currentId: null,
     selected: null,
@@ -60,6 +62,9 @@ const state = {
 
   practice: {
     module: '全部',
+    subType: '全部',
+    source: '全部',
+    batchSize: 20,
     mode: '逐题练习', // '逐题练习' | '限时模考'
     pool: [],
     index: 0,
@@ -1043,12 +1048,58 @@ function startQuickSprint() {
 }
 
 /* ==================== View 1.5: Casual Drill (随手刷) ==================== */
+function getFilteredQuestions(moduleName = '全部', subTypeName = '全部', sourceName = '全部') {
+  return state.questions.filter((q) => {
+    if (moduleName !== '全部' && q.module !== moduleName) return false;
+    if (subTypeName !== '全部' && q.subType !== subTypeName) return false;
+    if (sourceName !== '全部' && (q.source || '其他') !== sourceName) return false;
+    return true;
+  });
+}
+
+function getModuleCounts() {
+  const counts = { 全部: state.questions.length };
+  for (const m of MODULES) counts[m] = 0;
+  for (const q of state.questions) {
+    counts[q.module] = (counts[q.module] || 0) + 1;
+  }
+  return counts;
+}
+
+function getSubTypeEntries(moduleName) {
+  if (moduleName === '全部') return [];
+  const map = new Map();
+  for (const q of state.questions) {
+    if (q.module !== moduleName) continue;
+    const st = q.subType || '综合';
+    map.set(st, (map.get(st) || 0) + 1);
+  }
+  return [...map.entries()].sort((a, b) => b[1] - a[1]);
+}
+
+function getSourceEntries(moduleName = '全部', subTypeName = '全部') {
+  const map = new Map();
+  for (const q of state.questions) {
+    if (moduleName !== '全部' && q.module !== moduleName) continue;
+    if (subTypeName !== '全部' && q.subType !== subTypeName) continue;
+    const src = q.source || '其他';
+    map.set(src, (map.get(src) || 0) + 1);
+  }
+  return [...map.entries()].sort((a, b) => b[1] - a[1]);
+}
+
+function shuffleArray(arr) {
+  const copy = [...arr];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
 function pickNextCasualQuestion() {
   const cv = state.casualView;
-  const modPool =
-    cv.module === '全部'
-      ? state.questions
-      : state.questions.filter((q) => q.module === cv.module);
+  const modPool = getFilteredQuestions(cv.module, cv.subType, cv.source);
 
   if (modPool.length === 0) {
     cv.currentId = null;
@@ -1121,8 +1172,9 @@ async function submitCasualAnswer(question, optIdx, forceMistake = false) {
 
 function renderCasual(container) {
   const cv = state.casualView;
-  let q = state.questions.find((item) => item.id === cv.currentId);
-  if (!q || (cv.module !== '全部' && q.module !== cv.module)) {
+  const filteredPool = getFilteredQuestions(cv.module, cv.subType, cv.source);
+  let q = filteredPool.find((item) => item.id === cv.currentId);
+  if (!q) {
     q = pickNextCasualQuestion();
   }
 
@@ -1132,17 +1184,49 @@ function renderCasual(container) {
   const todayCorrect = stats.todayDate === today ? Number(stats.todayCorrect) || 0 : 0;
   const todayRate = todayTotal ? Math.round((todayCorrect / todayTotal) * 100) : 0;
 
+  const modCounts = getModuleCounts();
+  const subEntries = getSubTypeEntries(cv.module);
+  const srcEntries = getSourceEntries(cv.module, cv.subType);
+  const seenSet = new Set(state.progress?.seenQuestionIds || []);
+  const unseenInFilter = filteredPool.filter((item) => !seenSet.has(item.id)).length;
+
+  const subRowHtml =
+    cv.module !== '全部' && subEntries.length > 1
+      ? `<div class="subfilter-bar">
+          <span class="subfilter-label">细分题型</span>
+          <div class="filter-pills">
+            <button class="pill-btn ${cv.subType === '全部' ? 'active' : ''}" data-casual-sub="全部">全部 <span class="pill-count">${modCounts[cv.module] || 0}</span></button>
+            ${subEntries
+              .map(
+                ([st, cnt]) =>
+                  `<button class="pill-btn ${cv.subType === st ? 'active' : ''}" data-casual-sub="${escapeHtml(st)}">${escapeHtml(st)} <span class="pill-count">${cnt}</span></button>`
+              )
+              .join('')}
+          </div>
+        </div>`
+      : '';
+
   const filterHtml = `
     <div class="casual-header-bar">
       <div class="filter-pills">
         ${['全部', ...MODULES]
           .map(
             (m) =>
-              `<button class="pill-btn ${cv.module === m ? 'active' : ''}" data-casual-mod="${m}">${m}</button>`
+              `<button class="pill-btn ${cv.module === m ? 'active' : ''}" data-casual-mod="${m}">${m} <span class="pill-count">${modCounts[m] || 0}</span></button>`
           )
           .join('')}
       </div>
+      ${subRowHtml}
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <select class="filter-select" id="casual-source-select" aria-label="按题源筛选">
+          <option value="全部" ${cv.source === '全部' ? 'selected' : ''}>全部题源 (${getFilteredQuestions(cv.module, cv.subType, '全部').length})</option>
+          ${srcEntries
+            .map(
+              ([src, cnt]) =>
+                `<option value="${escapeHtml(src)}" ${cv.source === src ? 'selected' : ''}>${escapeHtml(src)} (${cnt})</option>`
+            )
+            .join('')}
+        </select>
         <button class="pill-btn ${cv.unseenOnly ? 'active' : ''}" id="casual-unseen-toggle">
           ${cv.unseenOnly ? '✓ 优先未刷' : '全部随机'}
         </button>
@@ -1205,8 +1289,9 @@ function renderCasual(container) {
           <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
             <span class="badge badge-accent">${escapeHtml(q.module)}</span>
             <span class="badge">${escapeHtml(q.subType)}</span>
+            ${q.source ? `<span class="badge badge-source">${escapeHtml(q.source)}</span>` : ''}
           </div>
-          <span style="font-size:12px;color:var(--ink-muted);">题库共 ${state.questions.length} 题</span>
+          <span style="font-size:12px;color:var(--ink-muted);">当前筛选 ${filteredPool.length} 题 · 未刷 ${unseenInFilter} 题</span>
         </div>
         <div class="question-stem">${escapeHtml(q.stem)}</div>
         <div class="option-list">${optionsHtml}</div>
@@ -1218,9 +1303,29 @@ function renderCasual(container) {
   container.querySelectorAll('[data-casual-mod]').forEach((btn) => {
     btn.addEventListener('click', () => {
       cv.module = btn.dataset.casualMod;
+      cv.subType = '全部';
+      cv.source = '全部';
+      cv.sessionSeenIds = [];
       pickNextCasualQuestion();
       renderCurrentView();
     });
+  });
+
+  container.querySelectorAll('[data-casual-sub]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      cv.subType = btn.dataset.casualSub;
+      cv.source = '全部';
+      cv.sessionSeenIds = [];
+      pickNextCasualQuestion();
+      renderCurrentView();
+    });
+  });
+
+  document.getElementById('casual-source-select')?.addEventListener('change', (e) => {
+    cv.source = e.target.value;
+    cv.sessionSeenIds = [];
+    pickNextCasualQuestion();
+    renderCurrentView();
   });
 
   document.getElementById('casual-unseen-toggle')?.addEventListener('click', () => {
@@ -1483,18 +1588,29 @@ function renderCourses(container) {
 }
 
 /* ==================== View 2: Practice ==================== */
-function resetPracticeSession(moduleName = state.practice.module, modeName = state.practice.mode) {
+function resetPracticeSession(
+  moduleName = state.practice.module,
+  modeName = state.practice.mode,
+  subTypeName = state.practice.subType,
+  sourceName = state.practice.source,
+  batchSize = state.practice.batchSize
+) {
   if (state.practice.timerId) {
     clearInterval(state.practice.timerId);
     state.practice.timerId = null;
   }
-  const pool =
-    moduleName === '全部'
-      ? [...state.questions]
-      : state.questions.filter((q) => q.module === moduleName);
+  const allMatching = getFilteredQuestions(moduleName, subTypeName, sourceName);
+  const seenSet = new Set(state.progress?.seenQuestionIds || []);
+  const unseen = shuffleArray(allMatching.filter((q) => !seenSet.has(q.id)));
+  const seen = shuffleArray(allMatching.filter((q) => seenSet.has(q.id)));
+  const limit = Number(batchSize) || 20;
+  const pool = [...unseen, ...seen].slice(0, limit);
 
   state.practice = {
     module: moduleName,
+    subType: subTypeName,
+    source: sourceName,
+    batchSize: limit,
     mode: modeName,
     pool,
     index: 0,
@@ -1558,8 +1674,29 @@ async function submitPracticeSession() {
 function renderPractice(container) {
   const pr = state.practice;
   if (pr.pool.length === 0 && state.questions.length > 0 && !pr.finishedSummary) {
-    resetPracticeSession(pr.module, pr.mode);
+    resetPracticeSession(pr.module, pr.mode, pr.subType, pr.source, pr.batchSize);
   }
+
+  const modCounts = getModuleCounts();
+  const subEntries = getSubTypeEntries(pr.module);
+  const srcEntries = getSourceEntries(pr.module, pr.subType);
+  const matchingTotal = getFilteredQuestions(pr.module, pr.subType, pr.source).length;
+
+  const subRowHtml =
+    pr.module !== '全部' && subEntries.length > 1
+      ? `<div class="subfilter-bar" style="width:100%;">
+          <span class="subfilter-label">细分题型</span>
+          <div class="filter-pills">
+            <button class="pill-btn ${pr.subType === '全部' ? 'active' : ''}" data-practice-sub="全部">全部 <span class="pill-count">${modCounts[pr.module] || 0}</span></button>
+            ${subEntries
+              .map(
+                ([st, cnt]) =>
+                  `<button class="pill-btn ${pr.subType === st ? 'active' : ''}" data-practice-sub="${escapeHtml(st)}">${escapeHtml(st)} <span class="pill-count">${cnt}</span></button>`
+              )
+              .join('')}
+          </div>
+        </div>`
+      : '';
 
   const filterHtml = `
     <div class="toolbar">
@@ -1567,17 +1704,40 @@ function renderPractice(container) {
         ${['全部', ...MODULES]
           .map(
             (m) =>
-              `<button class="pill-btn ${pr.module === m ? 'active' : ''}" data-practice-mod="${m}">${m}</button>`
+              `<button class="pill-btn ${pr.module === m ? 'active' : ''}" data-practice-mod="${m}">${m} <span class="pill-count">${modCounts[m] || 0}</span></button>`
           )
           .join('')}
       </div>
-      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-        <div class="filter-pills">
-          <button class="pill-btn ${pr.mode === '逐题练习' ? 'active' : ''}" data-practice-mode="逐题练习">逐题练习</button>
-          <button class="pill-btn ${pr.mode === '限时模考' ? 'active' : ''}" data-practice-mode="限时模考">限时模考</button>
+      ${subRowHtml}
+      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;width:100%;justify-content:space-between;">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <div class="filter-pills">
+            <button class="pill-btn ${pr.mode === '逐题练习' ? 'active' : ''}" data-practice-mode="逐题练习">逐题练习</button>
+            <button class="pill-btn ${pr.mode === '限时模考' ? 'active' : ''}" data-practice-mode="限时模考">限时模考</button>
+          </div>
+          <select class="filter-select" id="practice-source-select" aria-label="按题源筛选">
+            <option value="全部" ${pr.source === '全部' ? 'selected' : ''}>全部题源 (${getFilteredQuestions(pr.module, pr.subType, '全部').length})</option>
+            ${srcEntries
+              .map(
+                ([src, cnt]) =>
+                  `<option value="${escapeHtml(src)}" ${pr.source === src ? 'selected' : ''}>${escapeHtml(src)} (${cnt})</option>`
+              )
+              .join('')}
+          </select>
+          <select class="filter-select" id="practice-batch-select" aria-label="每组题量">
+            ${[15, 20, 30, 50]
+              .map(
+                (n) =>
+                  `<option value="${n}" ${pr.batchSize === n ? 'selected' : ''}>每组 ${n} 题</option>`
+              )
+              .join('')}
+          </select>
+          <button class="btn btn-outline btn-sm" id="practice-reshuffle-btn" title="从当前筛选池优先抽取未刷题">换一批 (${matchingTotal}题池)</button>
         </div>
-        <button class="btn btn-primary btn-sm" id="practice-quick-sprint-btn">3分钟快刷5题</button>
-        <button class="btn btn-outline btn-sm" id="open-question-modal-btn">+ 录入/导入题目</button>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <button class="btn btn-primary btn-sm" id="practice-quick-sprint-btn">3分钟快刷5题</button>
+          <button class="btn btn-outline btn-sm" id="open-question-modal-btn">+ 录入/导入题目</button>
+        </div>
       </div>
     </div>
   `;
@@ -1701,10 +1861,10 @@ function renderPractice(container) {
       <div class="practice-layout ${pr.mode === '逐题练习' ? 'single' : ''}">
         <div class="card">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-            <div style="display:flex;gap:6px;align-items:center;">
+            <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
               <span class="badge badge-accent">${escapeHtml(q.module)}</span>
               <span class="badge">${escapeHtml(q.subType)}</span>
-              <span class="badge">${escapeHtml(q.difficulty)}</span>
+              ${q.source ? `<span class="badge badge-source">${escapeHtml(q.source)}</span>` : ''}
             </div>
             <span style="font-family:var(--font-mono);font-size:13px;color:var(--ink-muted);">
               第 ${pr.index + 1} / ${pr.pool.length} 题
@@ -1739,14 +1899,36 @@ function renderPractice(container) {
 
   container.querySelectorAll('[data-practice-mod]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      resetPracticeSession(btn.dataset.practiceMod, state.practice.mode);
+      resetPracticeSession(btn.dataset.practiceMod, state.practice.mode, '全部', '全部', state.practice.batchSize);
       renderCurrentView();
     });
   });
 
+  container.querySelectorAll('[data-practice-sub]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      resetPracticeSession(state.practice.module, state.practice.mode, btn.dataset.practiceSub, '全部', state.practice.batchSize);
+      renderCurrentView();
+    });
+  });
+
+  document.getElementById('practice-source-select')?.addEventListener('change', (e) => {
+    resetPracticeSession(state.practice.module, state.practice.mode, state.practice.subType, e.target.value, state.practice.batchSize);
+    renderCurrentView();
+  });
+
+  document.getElementById('practice-batch-select')?.addEventListener('change', (e) => {
+    resetPracticeSession(state.practice.module, state.practice.mode, state.practice.subType, state.practice.source, Number(e.target.value));
+    renderCurrentView();
+  });
+
+  document.getElementById('practice-reshuffle-btn')?.addEventListener('click', () => {
+    resetPracticeSession(state.practice.module, state.practice.mode, state.practice.subType, state.practice.source, state.practice.batchSize);
+    renderCurrentView();
+  });
+
   container.querySelectorAll('[data-practice-mode]').forEach((btn) => {
     btn.addEventListener('click', () => {
-      resetPracticeSession(state.practice.module, btn.dataset.practiceMode);
+      resetPracticeSession(state.practice.module, btn.dataset.practiceMode, state.practice.subType, state.practice.source, state.practice.batchSize);
       renderCurrentView();
     });
   });
@@ -2298,6 +2480,8 @@ function renderMistakes(container) {
                       <div style="flex:1;cursor:pointer;" data-expand-mistake="${escapeHtml(q.id)}">
                         <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:6px;">
                           <span class="badge badge-accent">${escapeHtml(q.module)}</span>
+                          <span class="badge">${escapeHtml(q.subType)}</span>
+                          ${q.source ? `<span class="badge badge-source">${escapeHtml(q.source)}</span>` : ''}
                           <span class="badge ${m.mastered ? 'badge-sage' : 'badge-vermilion'}">${
                   m.mastered ? '已掌握' : `错 ${m.wrongCount} 次`
                 }</span>

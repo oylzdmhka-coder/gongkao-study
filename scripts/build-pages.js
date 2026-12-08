@@ -43,10 +43,14 @@ export async function buildPages({
   const dataEntries = await fs.readdir(dataDir, { withFileTypes: true });
   for (const entry of dataEntries) {
     if (entry.isFile() && entry.name.endsWith('.json')) {
-      await fs.copyFile(
-        path.join(dataDir, entry.name),
-        path.join(outDataDir, entry.name)
-      );
+      const srcFile = path.join(dataDir, entry.name);
+      const destFile = path.join(outDataDir, entry.name);
+      if (entry.name === 'questions.json') {
+        const parsed = JSON.parse(await fs.readFile(srcFile, 'utf-8'));
+        await fs.writeFile(destFile, JSON.stringify(parsed), 'utf-8');
+      } else {
+        await fs.copyFile(srcFile, destFile);
+      }
     }
   }
 

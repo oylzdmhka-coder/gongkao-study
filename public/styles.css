@@ -590,6 +590,48 @@ textarea:focus {
   font-weight: 600;
 }
 
+.pill-count {
+  font-size: 11px;
+  opacity: 0.72;
+  margin-left: 2px;
+}
+
+.subfilter-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm, 8px);
+  background: var(--bg-subtle, rgba(0, 0, 0, 0.03));
+  border: 1px dashed var(--border);
+}
+
+.subfilter-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-muted);
+  flex-shrink: 0;
+}
+
+.filter-select {
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-surface);
+  color: var(--ink-secondary);
+  font-family: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+  max-width: 210px;
+}
+
+.badge-source {
+  background: var(--bg-subtle, rgba(0, 0, 0, 0.04));
+  color: var(--ink-muted);
+  border: 1px solid var(--border);
+}
+
 /* Dashboard Tasks */
 .task-list {
   display: flex;
