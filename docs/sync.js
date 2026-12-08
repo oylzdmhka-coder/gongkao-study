@@ -62,6 +62,7 @@ export function mergeSyncState(baseData, syncedPayload) {
   const essays = {
     normativeTerms: baseEssays.normativeTerms || [],
     templates: baseEssays.templates || [],
+    pastPapers: baseEssays.pastPapers || [],
     materials: dedupeById(
       baseEssays.materials || [],
       synced.customMaterials || []

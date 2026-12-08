@@ -44,6 +44,7 @@ const state = {
   notesList: [],
 
   courseView: {
+    module: '全部',
     selectedId: null,
     answers: {},
   },
@@ -88,8 +89,10 @@ const state = {
   },
 
   essayView: {
-    tab: 'drafts', // 'drafts' | 'terms' | 'materials'
+    tab: 'drafts', // 'drafts' | 'pastPapers' | 'terms' | 'materials'
     selectedDraftId: null,
+    selectedPaperId: null,
+    revealedAnswers: {},
     termSearch: '',
     materialTheme: '全部',
     expandedTplId: null,
@@ -1255,16 +1258,34 @@ function renderCourses(container) {
   }
 
   const cv = state.courseView;
-  if (!cv.selectedId || !courses.some((c) => c.id === cv.selectedId)) {
-    cv.selectedId = courses[0].id;
+  const courseModules = ['全部', '资料分析', '判断推理', '言语理解', '数量关系', '申论'];
+  const filteredCourses =
+    cv.module === '全部'
+      ? courses
+      : courses.filter((c) => c.module === cv.module);
+
+  const activePool = filteredCourses.length > 0 ? filteredCourses : courses;
+  if (!cv.selectedId || !activePool.some((c) => c.id === cv.selectedId)) {
+    cv.selectedId = activePool[0].id;
   }
-  const current = courses.find((c) => c.id === cv.selectedId);
+  const current = activePool.find((c) => c.id === cv.selectedId);
   const completedSet = new Set(state.progress?.completedLessons || []);
   const isCompleted = completedSet.has(current.id);
   const doneCount = courses.filter((c) => completedSet.has(c.id)).length;
   const pct = Math.round((doneCount / courses.length) * 100);
 
-  const listHtml = courses
+  const modulePillsHtml = `
+    <div class="filter-pills">
+      ${courseModules
+        .map(
+          (m) =>
+            `<button class="pill-btn ${cv.module === m ? 'active' : ''}" data-course-mod="${m}">${m}</button>`
+        )
+        .join('')}
+    </div>
+  `;
+
+  const listHtml = activePool
     .map((c) => {
       const done = completedSet.has(c.id);
       return `
@@ -1364,6 +1385,7 @@ function renderCourses(container) {
         <div class="progress-track">
           <div class="progress-fill sage" style="width:${pct}%"></div>
         </div>
+        ${modulePillsHtml}
         <div class="stack-md">${listHtml}</div>
         <div style="padding-top:10px;border-top:1px solid var(--border);font-size:12.5px;color:var(--ink-secondary);">
           不会在 iPad 上导出手写讲义？
@@ -1401,6 +1423,13 @@ function renderCourses(container) {
       </div>
     </div>
   `;
+
+  container.querySelectorAll('[data-course-mod]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      cv.module = btn.dataset.courseMod;
+      renderCurrentView();
+    });
+  });
 
   container.querySelectorAll('[data-select-course]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -2429,6 +2458,7 @@ function renderEssays(container) {
   const tabsHtml = `
     <div class="tab-bar">
       <button class="tab-btn ${ev.tab === 'drafts' ? 'active' : ''}" data-essay-tab="drafts">写作练笔</button>
+      <button class="tab-btn ${ev.tab === 'pastPapers' ? 'active' : ''}" data-essay-tab="pastPapers">云南申论真题</button>
       <button class="tab-btn ${ev.tab === 'terms' ? 'active' : ''}" data-essay-tab="terms">规范词转换</button>
       <button class="tab-btn ${ev.tab === 'materials' ? 'active' : ''}" data-essay-tab="materials">公文模板与素材</button>
     </div>
@@ -2509,6 +2539,75 @@ function renderEssays(container) {
                   </div>
                 </div>`
               : '<div class="empty-state">请选择或新建一篇申论练笔</div>'
+          }
+        </div>
+      </div>
+    `;
+  } else if (ev.tab === 'pastPapers') {
+    const papers = state.essays.pastPapers || [];
+    if (!ev.selectedPaperId && papers.length > 0) {
+      ev.selectedPaperId = papers[0].id;
+    }
+    const curPaper = papers.find((p) => p.id === ev.selectedPaperId) || null;
+    bodyHtml = `
+      <div class="split-pane">
+        <div class="card stack-md">
+          <strong>云南省考历年申论真题</strong>
+          <div class="stack-md">
+            ${
+              papers.length === 0
+                ? '<div class="empty-state" style="padding:16px;">暂无申论真题</div>'
+                : papers
+                    .map(
+                      (p) => `
+                  <button class="list-item-btn ${p.id === ev.selectedPaperId ? 'active' : ''}" data-select-paper="${escapeHtml(p.id)}">
+                    <span class="list-item-title">${escapeHtml(p.title)}</span>
+                    <span class="list-item-meta">${escapeHtml(p.paperType)} · 共 ${p.questions.length} 题</span>
+                  </button>`
+                    )
+                    .join('')
+            }
+          </div>
+        </div>
+        <div class="card stack-md">
+          ${
+            curPaper
+              ? `<div class="card-header">
+                  <h3 class="card-title">${escapeHtml(curPaper.title)}</h3>
+                  <span class="badge badge-accent">${escapeHtml(curPaper.paperType)}</span>
+                </div>
+                <div class="stack-md">
+                  ${curPaper.questions
+                    .map((pq) => {
+                      const key = `${curPaper.id}-${pq.num}`;
+                      const showAns = Boolean(ev.revealedAnswers?.[key]);
+                      return `
+                        <div style="border:1px solid var(--border);border-radius:var(--radius-md);padding:16px;background:var(--bg-subtle);">
+                          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+                            <div style="display:flex;gap:6px;align-items:center;">
+                              <span class="badge badge-accent">${escapeHtml(pq.label)}</span>
+                              <span class="badge">${escapeHtml(pq.questionType)}</span>
+                              <span class="badge">${pq.targetWords} 字</span>
+                            </div>
+                            <div style="display:flex;gap:6px;">
+                              <button class="btn btn-primary btn-sm" data-practice-paper-q="${escapeHtml(key)}">去练笔写作</button>
+                              <button class="btn btn-outline btn-sm" data-toggle-paper-ans="${escapeHtml(key)}">${showAns ? '隐藏答案' : '查看参考答案'}</button>
+                            </div>
+                          </div>
+                          <div style="font-size:14.5px;line-height:1.7;white-space:pre-wrap;">${escapeHtml(pq.prompt)}</div>
+                          ${
+                            showAns
+                              ? `<div class="analysis-box" style="margin-top:12px;">
+                                  <strong>参考答案与踩分要点：</strong>
+                                  <div style="margin-top:6px;white-space:pre-wrap;font-size:13.5px;line-height:1.7;">${escapeHtml(pq.referenceAnswer)}</div>
+                                </div>`
+                              : ''
+                          }
+                        </div>`;
+                    })
+                    .join('')}
+                </div>`
+              : '<div class="empty-state">请选择左侧试卷</div>'
           }
         </div>
       </div>
@@ -2721,6 +2820,45 @@ function renderEssays(container) {
     btn.addEventListener('click', () => {
       const id = btn.dataset.toggleTpl;
       ev.expandedTplId = ev.expandedTplId === id ? null : id;
+      renderCurrentView();
+    });
+  });
+
+  container.querySelectorAll('[data-select-paper]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      ev.selectedPaperId = btn.dataset.selectPaper;
+      renderCurrentView();
+    });
+  });
+
+  container.querySelectorAll('[data-toggle-paper-ans]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const key = btn.dataset.togglePaperAns;
+      ev.revealedAnswers = ev.revealedAnswers || {};
+      ev.revealedAnswers[key] = !ev.revealedAnswers[key];
+      renderCurrentView();
+    });
+  });
+
+  container.querySelectorAll('[data-practice-paper-q]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const key = btn.dataset.practicePaperQ;
+      const curPaper = (state.essays.pastPapers || []).find((p) => p.id === ev.selectedPaperId);
+      const pq = curPaper?.questions.find((q) => `${curPaper.id}-${q.num}` === key);
+      if (!curPaper || !pq) return;
+      const res = await api('/api/essays/drafts', {
+        method: 'POST',
+        body: JSON.stringify({
+          title: `${curPaper.title} · ${pq.label}`,
+          questionType: pq.questionType,
+          targetWords: pq.targetWords || 350,
+          content: '',
+        }),
+      });
+      state.essays.drafts = res.drafts;
+      ev.selectedDraftId = res.draft.id;
+      ev.tab = 'drafts';
+      showToast('已创建对应真题练笔草稿');
       renderCurrentView();
     });
   });

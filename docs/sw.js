@@ -1,4 +1,4 @@
-const CACHE_NAME = 'gongkao-study-mxd8irx7';
+const CACHE_NAME = 'gongkao-study-mxe1afxi';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();

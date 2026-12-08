@@ -68,7 +68,7 @@ test('data files integrity check', async () => {
     await fs.readFile(path.join(ROOT_DIR, 'data/questions.json'), 'utf-8')
   );
   assert.ok(Array.isArray(questions));
-  assert.ok(questions.length >= 100, 'Expected at least 100 questions');
+  assert.ok(questions.length >= 250, 'Expected at least 250 questions');
 
   const expectedModules = new Set([
     '常识判断',
@@ -100,9 +100,17 @@ test('data files integrity check', async () => {
     await fs.readFile(path.join(ROOT_DIR, 'data/essays.json'), 'utf-8')
   );
   assert.ok(Array.isArray(essays.normativeTerms));
-  assert.ok(Array.isArray(essays.templates));
-  assert.ok(Array.isArray(essays.materials));
+  assert.ok(Array.isArray(essays.templates) && essays.templates.length >= 8);
+  assert.ok(Array.isArray(essays.materials) && essays.materials.length >= 20);
   assert.ok(Array.isArray(essays.drafts));
+  assert.ok(Array.isArray(essays.pastPapers) && essays.pastPapers.length >= 4);
+  for (const paper of essays.pastPapers) {
+    assert.ok(paper.id && paper.title);
+    assert.ok(Array.isArray(paper.questions) && paper.questions.length >= 2);
+    for (const pq of paper.questions) {
+      assert.ok(pq.prompt && pq.referenceAnswer);
+    }
+  }
 
   const progress = JSON.parse(
     await fs.readFile(path.join(ROOT_DIR, 'data/progress.json'), 'utf-8')
@@ -113,9 +121,11 @@ test('data files integrity check', async () => {
   const courses = JSON.parse(
     await fs.readFile(path.join(ROOT_DIR, 'data/courses.json'), 'utf-8')
   );
-  assert.ok(Array.isArray(courses) && courses.length >= 8);
+  assert.ok(Array.isArray(courses) && courses.length >= 20);
+  const courseMods = new Set();
   for (const lesson of courses) {
     assert.ok(lesson.id && lesson.title);
+    courseMods.add(lesson.module);
     assert.ok(Array.isArray(lesson.sections) && lesson.sections.length > 0);
     assert.ok(Array.isArray(lesson.practice) && lesson.practice.length > 0);
     for (const q of lesson.practice) {
@@ -124,6 +134,7 @@ test('data files integrity check', async () => {
       assert.ok(typeof q.analysis === 'string' && q.analysis.trim().length > 0);
     }
   }
+  assert.equal(courseMods.size, 5);
 
   const srv = createAppServer();
   assert.ok(srv instanceof http.Server);
@@ -317,6 +328,7 @@ test('sync.js payload, merge, and mocked Gist API tests', async () => {
     essays: {
       normativeTerms: [{ category: '对策', colloquial: 'a', formal: 'b' }],
       templates: [{ id: 'tpl-1', type: '倡议书' }],
+      pastPapers: [{ id: 'yn-sl-2024-zs', title: '2024州市卷', questions: [] }],
       materials: [{ id: 'mat-1', theme: '基层', title: '内置素材', quote: 'q' }],
       drafts: [],
     },
@@ -326,6 +338,7 @@ test('sync.js payload, merge, and mocked Gist API tests', async () => {
   const merged = mergeSyncState(baseData, payload);
   assert.equal(merged.questions.length, 2);
   assert.equal(merged.essays.materials.length, 2);
+  assert.equal(merged.essays.pastPapers.length, 1);
   assert.equal(merged.essays.drafts.length, 1);
   assert.equal(merged.progress.streakDays, 5);
   assert.equal(merged.mistakes.length, 1);
